@@ -65,7 +65,7 @@ To preview: `python build.py --serve`. Commit the source changes and push to `ma
 
 ## Remaining priorities
 
-See `BACKLOG.md`. The ordered अंतर्द्वंद series page, follow-by-email/WhatsApp, archive resurfacing, image recovery and editorial proofreading remain separate tasks. Do not rewrite historical prose just because external feedback recommends it. New moderated comments have now been explicitly requested; consult `COMMENTS.md` for rollout status.
+See `BACKLOG.md`. The ordered अंतर्द्वंद series and email follow are complete. Further archive resurfacing, optional WhatsApp follow, image recovery and editorial proofreading remain separate tasks. Do not rewrite historical prose just because external feedback recommends it. New moderated comments have now been explicitly requested; consult `COMMENTS.md` for rollout status.
 
 ## Article images
 
@@ -79,7 +79,7 @@ The user requested complete removal of Underlined on 26 November 2026. Do not re
 
 ## Story series
 
-`content/series.json` defines chapter order by permanent post ID. अंतर्द्वंद is `/series/antardwand/`, with IDs 4176, 4179, 4181, 4183 in that order. Chapters retain their original addresses, text and comments; the builder adds series context and ordered adjacent-chapter links. Poems & Stories links to the series page. Future series must reference published, unique chapter IDs. Related-post suggestions and reader email signup are next after this first requested step. Comment backups are manual on the user’s prompt (planned weekly), not scheduled.
+`content/series.json` defines chapter order by permanent post ID. अंतर्द्वंद is `/series/antardwand/`, with IDs 4176, 4179, 4181, 4183 in that order. Chapters retain their original addresses, text and comments; the builder adds series context and ordered adjacent-chapter links. Poems & Stories links to the series page. Future series must reference published, unique chapter IDs. Curated related-post suggestions and reader email signup are enabled; see SUBSCRIPTIONS.md. Comment backups are manual on the user’s prompt (planned weekly), not scheduled.
 
 ## Related posts and reader email
 

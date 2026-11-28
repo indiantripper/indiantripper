@@ -13,7 +13,7 @@ Updated 18 November 2026. Prioritise changes that help new and returning readers
 
 ## Next — helps everyone
 
-- [ ] Add a way to follow by email or WhatsApp. Decide on a subscription service or provide a WhatsApp Channel URL before implementation; do not expose personal contact details by assumption.
+- [x] Add voluntary email follow with confirmed subscriptions and private subscriber tracking. See SUBSCRIPTIONS.md. WhatsApp remains optional and deferred.
 - [ ] Plan a sustainable fortnightly publishing rhythm: alternate a short reflection with a longer poem or memory. This is an editorial plan, not an automatic publication or reminder schedule.
 
 ## For new readers
@@ -115,8 +115,8 @@ Updated 18 November 2026. Prioritise changes that help new and returning readers
 ## Current priorities — 28 November 2026
 
 - [x] Do first: ordered अंतर्द्वंद series and chapter navigation.
-- [ ] Next: thoughtful related-post suggestions.
-- [ ] Then: voluntary reader email subscriptions, separate from moderation alerts.
+- [x] Add curated related-post suggestions on selected posts.
+- [x] Add voluntary reader email subscriptions, separate from moderation alerts.
 - Comment backups: the user plans to request these weekly; do not create an automatic schedule or reminder. Run the next backup when prompted.
 - Collections (हास्य, Monsoon, Lucknow then and now) are concept previews only until approved.
 
