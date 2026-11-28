@@ -76,3 +76,7 @@ Comment approval email alerts are enabled and delivery-tested as of 24 November 
 ## Removed quote diary
 
 The user requested complete removal of Underlined on 26 November 2026. Do not restore its page, assets or About link without a new request. The original Goodreads import and local preview remain on this Mac at `/Users/harshsingh/Documents/ChatGPT/GG/underlined-preview/`.
+
+## Story series
+
+`content/series.json` defines chapter order by permanent post ID. अंतर्द्वंद is `/series/antardwand/`, with IDs 4176, 4179, 4181, 4183 in that order. Chapters retain their original addresses, text and comments; the builder adds series context and ordered adjacent-chapter links. Poems & Stories links to the series page. Future series must reference published, unique chapter IDs. Related-post suggestions and reader email signup are next after this first requested step. Comment backups are manual on the user’s prompt (planned weekly), not scheduled.

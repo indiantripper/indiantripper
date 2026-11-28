@@ -41,7 +41,7 @@ Updated 18 November 2026. Prioritise changes that help new and returning readers
 
 - [x] Audit Travels: remove non-travel film/college posts, make Travels the first label on genuine trip posts (including Har Ki Dun, Sandhan Valley, Kasol and Rajmachi), and add Hiking in the Rain. Preserve original addresses.
 - [ ] Review Poems & Stories beyond the new verse metadata: reflective essays, the अंतर्द्वंद serial and three surviving Jeep & Bourbon group-story chapters need clearer routes into them.
-- [ ] Create an अंतर्द्वंद series page ordered parts 1–4 with previous/next chapter links.
+- [x] Create an अंतर्द्वंद series page ordered parts 1–4 with previous/next chapter links (`/series/antardwand/`), chapter context and a start-from-part-1 link.
 - [ ] Give Jeep & Bourbon an explanatory collection page and source context. Do not unlist historical posts without a separate decision.
 - [ ] Build a Monsoon collection: Meghalaya, both Malshej posts, Kalsubai, Rajmachi, #MumbaiRains and Hiking in the Rain.
 - [ ] Build Lucknow, then and now around the 2019 post and 48 घंटे का दिन. The user confirmed that Time Turner is inspired by Harry Potter; do not attribute the name's origin to Lucknow without evidence.
@@ -111,3 +111,11 @@ Updated 18 November 2026. Prioritise changes that help new and returning readers
 - [x] Create private Supabase tables and verify anonymous access is denied.
 - [x] Deploy the comment service, configure restricted Turnstile and verify a real pending submission before activation (24 November 2026).
 - [ ] Set up recurring private exports/backups for new comments; these are not stored in GitHub.
+
+## Current priorities — 28 November 2026
+
+- [x] Do first: ordered अंतर्द्वंद series and chapter navigation.
+- [ ] Next: thoughtful related-post suggestions.
+- [ ] Then: voluntary reader email subscriptions, separate from moderation alerts.
+- Comment backups: the user plans to request these weekly; do not create an automatic schedule or reminder. Run the next backup when prompted.
+- Collections (हास्य, Monsoon, Lucknow then and now) are concept previews only until approved.

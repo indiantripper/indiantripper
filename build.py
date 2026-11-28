@@ -416,10 +416,71 @@ class Site:
                 raise ValueError('Comments need a Supabase URL, publishable key and Turnstile site key. Never put a secret key here.')
         self.posts, self.problems = load(self.site)
         self.share_paths = self.load_share_paths()
+        self.series = self.load_series()
         counts = self.cat_counts()
         self.cats.sort(key=lambda c: (-counts.get(c['slug'], 0), c['name'].casefold()))
         self.pages_written = 0
         self.asset_v = ''
+
+    def load_series(self):
+        path = os.path.join(CONTENT, 'series.json')
+        series = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else []
+        published = {p['id']: p for p in self.posts}
+        used = set()
+        paths = set()
+        for item in series:
+            if not re.fullmatch(r'/series/[a-z0-9-]+/', item['path']) or item['path'] in paths:
+                raise ValueError('Invalid or duplicate series path')
+            paths.add(item['path'])
+            if not item['chapters']:
+                raise ValueError('A series needs chapters')
+            for chapter in item['chapters']:
+                key = chapter['post_id']
+                if key not in published or key in used:
+                    raise ValueError('Series references a missing, unpublished or duplicate chapter: ' + key)
+                used.add(key)
+        return series
+
+    def series_context(self, post):
+        for item in getattr(self, 'series', []):
+            ids = [c['post_id'] for c in item['chapters']]
+            if post['id'] in ids:
+                return item, ids.index(post['id'])
+        return None, None
+
+    def series_navigation(self, post):
+        item, index = self.series_context(post)
+        if item is None:
+            return '', ''
+        by_id = {p['id']: p for p in self.posts}
+        first = by_id[item['chapters'][0]['post_id']]
+        context = '<nav class="series-context" aria-label="Story series"><a href="%s" lang="hi">%s</a><span>भाग %d / %d</span>%s</nav>' % (
+            esc(self.u(item['path'])), esc(item['title']), index + 1, len(item['chapters']),
+            '<a href="%s" lang="hi">शुरू से पढ़ें →</a>' % esc(self.u(first['path'])) if index else '')
+        links = []
+        for offset, label in [(-1, '← पिछला भाग'), (1, 'अगला भाग →')]:
+            other = index + offset
+            if 0 <= other < len(item['chapters']):
+                chapter = item['chapters'][other]
+                links.append('<a href="%s"><span class="label">%s</span><h2 lang="hi">%s</h2></a>' % (
+                    esc(self.u(by_id[chapter['post_id']]['path'])), label, esc(chapter['title'])))
+            else:
+                links.append('<span></span>')
+        navigation = '<section class="series-reading-next"><a class="text-link" href="%s" lang="hi">सभी भाग →</a><nav class="post-nav" aria-label="Chapter navigation">%s</nav></section>' % (esc(self.u(item['path'])), ''.join(links))
+        return context, navigation
+
+    def series_pages(self):
+        by_id = {p['id']: p for p in self.posts}
+        for item in self.series:
+            chapters = []
+            for i, choice in enumerate(item['chapters'], 1):
+                p = by_id[choice['post_id']]
+                chapters.append('<li><a href="%s"><span class="series-number">भाग %d</span><span lang="hi">%s</span><span class="mono">%s</span><span aria-hidden="true">↗</span></a></li>' % (
+                    esc(self.u(p['path'])), i, esc(choice['title']), self.reading(p)))
+            first = by_id[item['chapters'][0]['post_id']]
+            body = '<main class="wrap series-page">%s<p class="series-start"><a class="text-link" href="%s" lang="hi">पहला भाग पढ़ें →</a></p><ol class="series-chapters">%s</ol></main>' % (
+                self.archive_intro('चार भागों की कहानी', item['title'], item['description']), esc(self.u(first['path'])), ''.join(chapters))
+            self.write(item['path'], self.page(item['path'], item['title'] + ' – ' + self.site['title'], body, body_class='story-series', description=item['description']))
 
     def load_share_paths(self):
         config = os.path.join(CONTENT, 'share-links.json')
@@ -768,6 +829,11 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
             path = base_path if n == 1 else '%spage/%d/' % (base_path, n)
             heading = self.category_label(current_cat) if current_cat else current_year
             hub_heading = '<h2 class="hub-title">%s</h2><p class="hub-count">%s · newest first</p>' % (heading, plural(len(posts), 'page')) if side else ''
+            if current_cat:
+                for item in self.series:
+                    chapter_ids = {c['post_id'] for c in item['chapters']}
+                    if any(p['id'] in chapter_ids for p in posts):
+                        hub_heading += '<p class="series-discovery"><a class="text-link" href="%s" lang="hi">%s: सभी भाग क्रम से पढ़ें →</a></p>' % (esc(self.u(item['path'])), esc(item['title']))
             filters = '' if is_home else '<div class="list-toolbar"><h2 class="label">The pages</h2></div>'
             if side:
                 filters += '<div class="archive-language">%s</div>' % self.story_language_control(root, lang)
@@ -841,6 +907,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         p = self.posts[i]
         image, image_alt = self.post_image(p)
         social = self.social_card(image)
+        series_intro, series_next = self.series_navigation(p)
         older = self.posts[i + 1] if i + 1 < len(self.posts) else None
         newer = self.posts[i - 1] if i > 0 else None
         nav = ''
@@ -849,14 +916,15 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                 self.u(other['path']), label, other['lang'], esc(html.unescape(other['title']))) if other else '<span></span>'
         cats = ''.join('<a href="%s">%s</a>' % (self.u('/category/%s/' % c), self.category_label(c)) for c in p['cats'])
         body = '''<main class="wrap reader"><div class="reader-tools"><a class="back" href="%(home)s">← <span class="back-long">Back to the notebook</span><span class="back-short">Home</span></a><div class="reader-actions">%(share)s</div></div>
-<article id="post-%(id)s" class="single-entry post">%(cat)s<h1 class="entry-title" lang="%(lang)s">%(title)s</h1><div class="byline"><span class="author-initial" aria-hidden="true">H</span><div><span>%(author)s</span><time datetime="%(iso)s">%(date)s</time></div><span class="reading-time">%(reading)s</span></div><div class="entry-content" lang="%(lang)s">%(content)s</div><div class="article-ending"><span aria-hidden="true">✳</span><nav class="post-threads" aria-label="This post’s threads">%(cats)s</nav></div></article>
+<article id="post-%(id)s" class="single-entry post">%(cat)s<h1 class="entry-title" lang="%(lang)s">%(title)s</h1><div class="byline"><span class="author-initial" aria-hidden="true">H</span><div><span>%(author)s</span><time datetime="%(iso)s">%(date)s</time></div><span class="reading-time">%(reading)s</span></div>%(series_intro)s<div class="entry-content" lang="%(lang)s">%(content)s</div><div class="article-ending"><span aria-hidden="true">✳</span><nav class="post-threads" aria-label="This post’s threads">%(cats)s</nav></div></article>%(series_next)s
 <section class="author-note"><span class="author-initial" aria-hidden="true">H</span><div><h2>Written by %(author)s</h2><p>I’ve been keeping these pages since 2008. Some posts are trips, some are poems, most are just life.</p><a class="text-link" href="%(about)s">A little about me →</a></div></section>
-%(comments)s<section class="next-pages"><h2 class="label">STAY A LITTLE LONGER</h2><nav class="post-nav" aria-label="More posts">%(nav)s</nav></section></main>''' % {
+%(comments)s%(more_posts)s</main>''' % {
             'home': self.u('/'), 'id': esc(p['id']), 'cat': self.first_cat(p), 'lang': p['lang'],
             'title': esc(html.unescape(p['title'])), 'author': esc(self.site.get('author', 'Harsh')),
             'iso': p['date'].isoformat(), 'date': fmt_date(p['date'], 'long'), 'reading': self.reading(p),
             'content': render_body(p['raw'], self.site, self.base), 'cats': cats, 'about': self.u('/about/'),
-            'comments': self.comments_html(p) + self.live_comments_html(p), 'nav': nav, 'share': self.share_controls(p, image)}
+            'comments': self.comments_html(p) + self.live_comments_html(p), 'series_intro': series_intro, 'series_next': series_next,
+            'more_posts': '' if series_next else '<section class="next-pages"><h2 class="label">STAY A LITTLE LONGER</h2><nav class="post-nav" aria-label="More posts">%s</nav></section>' % nav, 'share': self.share_controls(p, image)}
         desc = html.unescape(p.setdefault('excerpt_html', excerpt_of(p)))[:300]
         title = '%s – %s' % (html.unescape(p['title']), self.site['title'])
         self.write(p['path'], self.page(p['path'], title, body,
@@ -896,6 +964,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         home_title = '%s – %s' % (s['title'], s['description'])
         self.listing('/', posts, home_title, intro=intro, body_class='home blog')
         self.start_here()
+        self.series_pages()
         for lang, label in (('hi', 'हिंदी'), ('en', 'English')):
             self.listing('/lang/%s/' % lang, [p for p in posts if p['lang'] == lang], '%s – %s' % (label, s['title']),
                          lang=lang, intro=self.archive_intro('The notebook', label), noindex=True)
@@ -977,6 +1046,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                    '<channel><title>%s</title><link>%s/</link><description>%s</description><language>%s</language>\n%s</channel></rss>\n' % (
                        esc(s['title']), s['site_url'], esc(s.get('description', '')), esc(s.get('language', 'en-US')), items))
         urls = ['<url><loc>%s%s</loc></url>' % (s['site_url'], path) for path in ['/', '/favourites/', '/threads/', '/about/']]
+        urls += ['<url><loc>%s</loc></url>' % esc(self.canonical(item['path'])) for item in self.series]
         urls += ['<url><loc>%s</loc><lastmod>%s</lastmod></url>' % (esc(self.canonical(p['path'])), p['date'].strftime('%Y-%m-%d')) for p in posts]
         urls += ['<url><loc>%s</loc></url>' % self.canonical('/category/%s/' % c['slug']) for c in self.cats if any(c['slug'] in p['cats'] for p in posts)]
         self.write('/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s\n</urlset>\n' % '\n'.join(urls))
