@@ -23,6 +23,7 @@
  // Tokens stay in the URL fragment: they are not sent to the web host or referrers.
  var actionBox=root.querySelector('[data-subscription-action]');
  if(actionBox){
+  window.addEventListener('hashchange',function(){location.reload();});
   var params=new URLSearchParams(location.hash.slice(1)),action=params.get('action'),actionToken=params.get('token');
   if((action==='confirm'||action==='unsubscribe')&&/^[a-f0-9]{64}$/.test(actionToken||'')){
    form.hidden=true;root.querySelector('[data-subscription-intro]').hidden=true;actionBox.hidden=false;

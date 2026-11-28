@@ -1,21 +1,17 @@
 {
   "title": "Favourites",
-  "description": "A selection of personal stories, poems and journeys from Time Turner.",
   "groups": [
     {
       "title": "Everyday life",
       "posts": [
         {
-          "post_id": "3791",
-          "note": "Ghosts have rules too. A mock-serious guide to surviving the night from inside a mosquito net."
+          "post_id": "3791"
         },
         {
-          "post_id": "4227",
-          "note": "Time drops by, gets trapped in an Excel cell, and stays for an unhurried afternoon."
+          "post_id": "4227"
         },
         {
-          "post_id": "2026111701",
-          "note": "A visit home to Lucknow, unhurried afternoons, and a fan that decides when the day begins."
+          "post_id": "2026111701"
         }
       ]
     },
@@ -23,16 +19,13 @@
       "title": "Furry Friends",
       "posts": [
         {
-          "post_id": "2174",
-          "note": "Kaalu disappears when college calls, returns whenever home does, and leaves one last surprise at the door."
+          "post_id": "2174"
         },
         {
-          "post_id": "2111",
-          "note": "A village visit, an animal farm, and a jet-black goat named Neelu who has forgotten an old friend."
+          "post_id": "2111"
         },
         {
-          "post_id": "4046",
-          "note": "Jojo the rabbit, aquarium companions, and a return to writing without overthinking it."
+          "post_id": "4046"
         }
       ]
     },
@@ -40,12 +33,10 @@
       "title": "Poems",
       "posts": [
         {
-          "post_id": "4233",
-          "note": "Kumbhakarna and Vibhishana meet between the claims of family, duty and conscience."
+          "post_id": "4233"
         },
         {
-          "post_id": "4220",
-          "note": "Returning to unread books feels a little like finding old friends—and an earlier self."
+          "post_id": "4220"
         }
       ]
     },
@@ -53,20 +44,16 @@
       "title": "Travel",
       "posts": [
         {
-          "post_id": "3204",
-          "note": "Meghalaya, Meghdoot beside a lake, a curious cat, and a journey with an unexpected ending."
+          "post_id": "3204"
         },
         {
-          "post_id": "2252",
-          "note": "A night expedition with ten-rupee torches, fireflies, and a trail that keeps everyone guessing."
+          "post_id": "2252"
         },
         {
-          "post_id": "2445",
-          "note": "A promised beach, a forest full of leeches, and a destination with other plans."
+          "post_id": "2445"
         },
         {
-          "post_id": "2552",
-          "note": "A new year in the Himalayas, with snowy trails, new companions, and mules with their own plans."
+          "post_id": "2552"
         }
       ]
     },
@@ -74,8 +61,7 @@
       "title": "College days",
       "posts": [
         {
-          "post_id": "118",
-          "note": "A college-era contest, a lot of golgappas, and the confidence to turn a snack into a sporting event."
+          "post_id": "118"
         }
       ]
     }

@@ -14,6 +14,9 @@ begin
  -- A newly discovered future post must not be marked seen or mailed early.
  perform public.queue_blog_subscription_posts(jsonb_build_array(jsonb_build_object('id','future-test','title','Future','path','/future/','excerpt','test','published_at',now()+interval '1 day')));
  if exists(select 1 from public.blog_subscription_posts where post_id='future-test') then raise exception 'future post marked seen'; end if;
+ -- A newly published post may have a date earlier today; existing readers still receive it.
+ perform public.queue_blog_subscription_posts(jsonb_build_array(jsonb_build_object('id','backdated-test','title','New today','path','/new-today/','excerpt','test','published_at',now()-interval '1 hour')));
+ if not exists(select 1 from public.blog_subscription_mail where subscriber_id=sid and post_id='backdated-test') then raise exception 'backdated new post missed'; end if;
  -- A historical post is recorded but never sent to a new subscriber.
  perform public.queue_blog_subscription_posts(jsonb_build_array(jsonb_build_object('id','old-test','title','Old','path','/old/','excerpt','test','published_at',now()-interval '10 days')));
  if exists(select 1 from public.blog_subscription_mail where post_id='old-test') then raise exception 'historical broadcast'; end if;

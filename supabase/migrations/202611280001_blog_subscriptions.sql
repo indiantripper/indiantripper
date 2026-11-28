@@ -86,7 +86,7 @@ begin
   values(item->>'id',item->>'title',item->>'path',item->>'excerpt',published) on conflict do nothing returning post_id into added;
   if added is not null and published>now()-interval '7 days' then
    insert into public.blog_subscription_mail(subscriber_id,kind,post_id)
-   select id,'post',added from public.blog_subscribers where status='confirmed' and confirmed_at<=published on conflict do nothing;
+   select id,'post',added from public.blog_subscribers where status='confirmed' on conflict do nothing;
    total:=total+1;
   end if;
  end loop;

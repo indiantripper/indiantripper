@@ -13,6 +13,11 @@ async function jsonBody(req){
  while(true){const{done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>10000){await reader.cancel();throw Error('too_large');}chunks.push(value);}
  const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.length;}return JSON.parse(new TextDecoder().decode(bytes));
 }
+export function previewExcerpt(value){
+ const text=String(value||'').trim().replace(/[.\u2026]+$/u,'');if(!text)return '';
+ let cut=Array.from(text).slice(0,220).join('');if(cut.length<text.length)cut=cut.replace(/\s+\S*$/u,'');
+ return cut.trim()+'…';
+}
 export function mailPayload(row,from){
  const unsubscribe=SITE+'/subscribe/#action=unsubscribe&token='+row.unsubscribe_token;
  let subject,text,heading,copy,url,label;
@@ -23,12 +28,12 @@ export function mailPayload(row,from){
   url=SITE+'/subscribe/#action=confirm&token='+token;label='Confirm subscription';
   text=heading+'\n\n'+copy+'\n\n'+url+'\n\nIf you didn’t ask for this, ignore this email. You will not be subscribed.\n';
  }else{
-  subject='Time Turner: '+String(row.title).replace(/[\r\n]/g,' ').slice(0,150);heading=row.title;copy=row.excerpt;
+  subject='Time Turner: '+String(row.title).replace(/[\r\n]/g,' ').slice(0,150);heading=row.title;copy=previewExcerpt(row.excerpt);
   if(typeof row.path!=='string'||!row.path.startsWith('/')||row.path.startsWith('//'))throw Error('invalid_path');
   url=SITE+row.path;label='Read the post';text=heading+'\n\n'+copy+'\n\nRead: '+url+'\n';
  }
  text+='\nUnsubscribe: '+unsubscribe+'\n\nTime Turner · Stories from my life\n';
- return {from,to:[row.email],subject,text,html:'<div style="max-width:580px;margin:32px auto;padding:24px;font-family:Georgia,serif;color:#29302b;line-height:1.7"><p style="font:14px Arial,sans-serif;color:#216e69">TIME TURNER</p><h1 style="font-size:26px;font-weight:400">'+safe(heading)+'</h1><p>'+safe(copy)+'</p><p><a href="'+safe(url)+'" style="color:#216e69">'+label+' →</a></p>'+(row.kind==='confirmation'?'<p style="font:13px Arial,sans-serif">If you didn’t ask for this, ignore this email. You will not be subscribed.</p>':'')+'<hr style="border:0;border-top:1px solid #d7cec0;margin-top:32px"><p style="font:12px Arial,sans-serif">Time Turner · Stories from my life<br><a href="'+safe(unsubscribe)+'" style="color:#59655e">Unsubscribe</a></p></div>'};
+ return {from,to:[row.email],subject,text,html:'<div style="max-width:580px;margin:32px auto;padding:24px;font-family:Georgia,serif;color:#29302b;line-height:1.7"><p style="font:14px Arial,sans-serif;color:#216e69">TIME TURNER</p><h1 style="font-size:26px;font-weight:400">'+safe(heading)+'</h1><p style="font-size:17px;line-height:1.7">'+safe(copy)+'</p><p><a href="'+safe(url)+'" style="color:#216e69">'+label+' →</a></p>'+(row.kind==='confirmation'?'<p style="font:13px Arial,sans-serif">If you didn’t ask for this, ignore this email. You will not be subscribed.</p>':'')+'<hr style="border:0;border-top:1px solid #d7cec0;margin-top:32px"><p style="font:12px Arial,sans-serif">Time Turner · Stories from my life<br><a href="'+safe(unsubscribe)+'" style="color:#59655e">Unsubscribe</a></p></div>'};
 }
 export function createHandler(env,fetcher=fetch){
  const db=env.SUPABASE_URL||'',secret=key(env.SUPABASE_SECRET_KEYS)||env.SUPABASE_SERVICE_ROLE_KEY||'';
@@ -36,11 +41,11 @@ export function createHandler(env,fetcher=fetch){
  const ready=()=>!!(db&&secret&&pub&&env.TURNSTILE_SECRET_KEY&&env.RESEND_API_KEY&&env.SUBSCRIPTIONS_FROM);
  async function rpc(name,data={}){const r=await fetcher(db+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:secret,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('database_unavailable');return r.status===204?null:r.json();}
  async function manifest(){const r=await fetcher(SITE+'/subscriptions-posts.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('feed_unavailable');const data=await r.json();if(!Array.isArray(data.posts)||data.posts.length>100||data.posts.some(p=>!p||!/^\w[\w-]{0,63}$/.test(p.id)||typeof p.title!=='string'||typeof p.excerpt!=='string'||typeof p.path!=='string'||!/^\/(?!\/)/.test(p.path)||!Number.isFinite(Date.parse(p.published_at))))throw Error('feed_invalid');return data.posts;}
- async function deliver(liveIds){let row;try{
+ async function deliver(liveIds,details){let row;try{
   row=(await rpc('claim_blog_subscription_mail'))?.[0];if(!row)return false;
   if(row.kind==='post'&&!liveIds.has(row.post_id)){await rpc('finish_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_error:'post_unavailable',p_skip:true});return true;}
   let payload=row.payload;
-  if(!payload||payload.confirmation_token){payload=await rpc('prepare_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_payload:mailPayload(row,env.SUBSCRIPTIONS_FROM)});}
+  if(!payload||payload.confirmation_token){payload=await rpc('prepare_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_payload:mailPayload({...row,excerpt:row.excerpt||details.get(row.post_id)?.excerpt||''},env.SUBSCRIPTIONS_FROM)});}
   if(!payload)return true;
   const r=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'subscription-mail/'+row.id},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('provider_http_'+r.status);if(typeof(await r.json()).id!=='string')throw Error('provider_unconfirmed');
@@ -57,7 +62,7 @@ export function createHandler(env,fetcher=fetch){
   if(new URL(req.url).searchParams.get('task')==='deliver'){
    const token=env.SUBSCRIPTIONS_WORKER_TOKEN||'';
    if(token.length<32||req.headers.get('x-subscriptions-worker-token')!==token)return reply(401,{error:'Not authorized.'});
-   try{const posts=await manifest();await rpc('queue_blog_subscription_posts',{p_posts:posts});const ids=new Set(posts.map(p=>p.id));let processed=0;while(processed<5&&await deliver(ids))processed++;return reply(200,{processed});}
+   try{const posts=await manifest();await rpc('queue_blog_subscription_posts',{p_posts:posts});const ids=new Set(posts.map(p=>p.id)),details=new Map(posts.map(p=>[p.id,p]));let processed=0;while(processed<5&&await deliver(ids,details))processed++;return reply(200,{processed});}
    catch{return reply(503,{error:'Delivery will retry.'});}
   }
   if(req.headers.get('apikey')!==pub)return reply(401,{error:'A publishable key is required.'});

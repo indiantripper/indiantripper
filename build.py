@@ -280,6 +280,20 @@ class VerseText(HTMLParser):
             self.parts.append(text)
 
 
+def opening_excerpt(post, limit=220):
+    """Use the author's opening words, never a manually written summary or caption."""
+    raw = re.sub(r'\[caption[^\]]*\].*?\[/caption\]', '', post['raw'], flags=re.S)
+    parser = VerseText()
+    parser.feed(strip_shortcodes(raw))
+    text = ' '.join(''.join(parser.parts).split())
+    if not text:
+        return ''
+    cut = text[:limit]
+    if len(text) > limit:
+        cut = re.sub(r'\s+\S*$', '', cut)
+    return esc(cut.rstrip('.…') + '…')
+
+
 def verse_lines(post):
     if post.get('form') != 'poem' or post.get('excerpt'):
         return []
@@ -423,59 +437,25 @@ class Site:
         self.posts, self.problems = load(self.site)
         self.share_paths = self.load_share_paths()
         self.series = self.load_series()
-        self.collections, self.related_posts = self.load_reading_paths()
+        self.related_posts = self.load_related_posts()
         counts = self.cat_counts()
         self.cats.sort(key=lambda c: (-counts.get(c['slug'], 0), c['name'].casefold()))
         self.pages_written = 0
         self.asset_v = ''
 
-    def load_reading_paths(self):
-        def optional(name, fallback):
-            path = os.path.join(CONTENT, name)
-            return json.load(open(path, encoding='utf-8')) if os.path.exists(path) else fallback
-        collections = optional('collections.json', [])
-        related = optional('related-posts.json', {})
+    def load_related_posts(self):
+        path = os.path.join(CONTENT, 'related-posts.json')
+        related = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
         published = {p['id'] for p in self.posts}
-        paths = set()
-        for item in collections:
-            if not re.fullmatch(r'/collections/[a-z0-9-]+/', item['path']) or item['path'] in paths:
-                raise ValueError('Invalid or duplicate collection path')
-            paths.add(item['path'])
-            ids = [c['post_id'] for c in item['posts']]
-            if not ids or len(ids) != len(set(ids)) or set(ids) - published:
-                raise ValueError('Collection references missing, unpublished or duplicate posts')
         for key, ids in related.items():
             if key not in published or key in ids or len(ids) != len(set(ids)) or set(ids) - published:
                 raise ValueError('Invalid related-post selection: ' + key)
-        return collections, related
-
-    def collection_pages(self):
-        by_id = {p['id']: p for p in self.posts}
-        items = []
-        for collection in self.collections:
-            cards = []
-            for choice in collection['posts']:
-                p = by_id[choice['post_id']]
-                cards.append('<li><a href="%s"><span class="collection-year">%s</span><div><h2 lang="%s">%s</h2><p>%s</p></div><span aria-hidden="true">↗</span></a></li>' % (
-                    esc(self.u(p['path'])), p['date'].year, p['lang'], esc(html.unescape(p['title'])), esc(choice['note'])))
-            intro = self.archive_intro('A path through the notebook', collection['title'], collection['description'])
-            body = '<main class="wrap collection-page"><a class="text-link" href="%s">← Collections</a>%s<ol class="collection-posts">%s</ol></main>' % (esc(self.u('/collections/')), intro, ''.join(cards))
-            self.write(collection['path'], self.page(collection['path'], collection['title'] + ' – ' + self.site['title'], body, body_class='reading-collection', description=collection['description']))
-            items.append('<li><a href="%s"><div><h2 lang="%s">%s</h2><p>%s</p></div><span aria-hidden="true">→</span></a></li>' % (
-                esc(self.u(collection['path'])), 'hi' if is_hindi(collection['title']) else 'en', esc(collection['title']), esc(collection['description'])))
-        body = '<main class="wrap collection-page">%s<ul class="collection-index">%s</ul></main>' % (
-            self.archive_intro('Favourites', 'Collections', 'A few paths through the notebook.'), ''.join(items))
-        self.write('/collections/', self.page('/collections/', 'Collections – ' + self.site['title'], body, body_class='collections'))
+        return related
 
     def related_posts_html(self, post):
         if self.series_context(post)[0]:
             return ''
         ids = list(getattr(self, 'related_posts', {}).get(post['id'], []))
-        if not ids:
-            for collection in getattr(self, 'collections', []):
-                members = [c['post_id'] for c in collection['posts']]
-                if post['id'] in members:
-                    ids.extend(key for key in members if key != post['id'])
         by_id = {p['id']: p for p in self.posts}
         chosen = list(dict.fromkeys(key for key in ids if key in by_id and key != post['id']))[:2]
         if not chosen:
@@ -630,7 +610,7 @@ class Site:
                 if p is not None and p['id'] not in seen:
                     seen.add(p['id'])
                     picks.append({'path': self.u(p['path']), 'title': html.unescape(p['title']),
-                                  'note': choice['note'], 'date': p['date'].strftime('%B %Y'), 'lang': p['lang']})
+                                  'note': html.unescape(opening_excerpt(p)), 'date': p['date'].strftime('%B %Y'), 'lang': p['lang']})
         earlier = ''
         if picks:
             pick = picks[0]
@@ -831,13 +811,13 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                 image = self.thumbnail(post)
                 picture = '<img class="start-thumb" src="%s" alt="" loading="lazy" width="144" height="108">' % esc(self.u(image)) if image else ''
                 cards.append('<a class="start-card%s" href="%s"><span class="start-meta">%02d · %s · %s</span>'
-                             '<h3 lang="%s">%s</h3>%s<p>%s</p></a>' % (
+                             '<h3 lang="%s">%s</h3>%s<p lang="%s">%s</p></a>' % (
                                  ' has-image' if image else '', self.u(post['path']), number,
                                  'हिंदी' if post['lang'] == 'hi' else 'English', post['date'].year,
-                                 post['lang'], esc(html.unescape(post['title'])), picture, esc(choice['note'])))
+                                 post['lang'], esc(html.unescape(post['title'])), picture, post['lang'], opening_excerpt(post)))
             sections.append('<section class="start-group"><h2>%s</h2><div class="start-grid">%s</div></section>' % (esc(group['title']), ''.join(cards)))
-        body = '<main class="wrap start-page"><h1 class="screen-reader-text">Favourites</h1><p class="collections-invitation"><a class="text-link" href="%s">Explore collections →</a></p>%s</main>' % (esc(self.u('/collections/')), ''.join(sections))
-        self.write('/favourites/', self.page('/favourites/', 'Favourites – ' + self.site['title'], body, body_class='favourites', description=collection['description']))
+        body = '<main class="wrap start-page"><h1 class="screen-reader-text">Favourites</h1>%s</main>' % ''.join(sections)
+        self.write('/favourites/', self.page('/favourites/', 'Favourites – ' + self.site['title'], body, body_class='favourites', description=collection.get('description', '')))
         # Preserve the former introduction URL for existing bookmarks and shared links.
         destination = self.u('/favourites/')
         redirect = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=%s"><link rel="canonical" href="%s"><title>Favourites – %s</title></head><body><p><a href="%s">Continue to Favourites</a></p></body></html>' % (esc(destination), esc(self.canonical('/favourites/')), esc(self.site['title']), esc(destination))
@@ -1039,7 +1019,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         posts = self.posts
         self.write('/comments-posts.json', json.dumps({'posts': [p['id'] for p in posts], 'details': {p['id']: {'title': html.unescape(p['title']), 'path': p['path']} for p in posts}}, ensure_ascii=False, separators=(',', ':')))
         self.pages_written -= 1
-        self.write('/subscriptions-posts.json', json.dumps({'posts': [{'id': p['id'], 'title': html.unescape(p['title']), 'path': p['path'], 'excerpt': html.unescape(excerpt_of(p))[:300], 'published_at': p['date'].replace(tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))).isoformat()} for p in posts[:100]]}, ensure_ascii=False, separators=(',', ':')))
+        self.write('/subscriptions-posts.json', json.dumps({'posts': [{'id': p['id'], 'title': html.unescape(p['title']), 'path': p['path'], 'excerpt': html.unescape(opening_excerpt(p)), 'published_at': p['date'].replace(tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))).isoformat()} for p in posts[:100]]}, ensure_ascii=False, separators=(',', ':')))
         self.pages_written -= 1
         for i in range(len(posts)):
             self.single(i)
@@ -1050,7 +1030,6 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         self.listing('/', posts, home_title, intro=intro, body_class='home blog')
         self.start_here()
         self.series_pages()
-        self.collection_pages()
         self.subscription_page()
         for lang, label in (('hi', 'हिंदी'), ('en', 'English')):
             self.listing('/lang/%s/' % lang, [p for p in posts if p['lang'] == lang], '%s – %s' % (label, s['title']),
@@ -1134,7 +1113,6 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                        esc(s['title']), s['site_url'], esc(s.get('description', '')), esc(s.get('language', 'en-US')), items))
         urls = ['<url><loc>%s%s</loc></url>' % (s['site_url'], path) for path in ['/', '/favourites/', '/threads/', '/about/']]
         urls += ['<url><loc>%s</loc></url>' % esc(self.canonical(item['path'])) for item in self.series]
-        urls += ['<url><loc>%s</loc></url>' % esc(self.canonical(path)) for path in ['/collections/'] + [c['path'] for c in self.collections]]
         urls += ['<url><loc>%s</loc><lastmod>%s</lastmod></url>' % (esc(self.canonical(p['path'])), p['date'].strftime('%Y-%m-%d')) for p in posts]
         urls += ['<url><loc>%s</loc></url>' % self.canonical('/category/%s/' % c['slug']) for c in self.cats if any(c['slug'] in p['cats'] for p in posts)]
         self.write('/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s\n</urlset>\n' % '\n'.join(urls))

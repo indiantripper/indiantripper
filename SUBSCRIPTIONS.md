@@ -4,7 +4,7 @@
 
 A small, voluntary form below articles and a footer link lead to `/subscribe/`. Email address only; no account or name required. A reader must confirm by email before receiving new posts. Every email has an unsubscribe link. Confirmation and unsubscribe require an explicit button press; opening a link alone never changes a subscription (mail scanners cannot accidentally confirm it).
 
-The list is private in the existing Supabase project `uyncwplmenormkebmecn`. In Table Editor, open **blog_subscribers**. Columns include email, status (`pending`, `confirmed`, `unsubscribed`), created_at, confirmed_at and unsubscribed_at. Filter status to confirmed for active readers; the row count gives the active total. Export selected columns as CSV for a spreadsheet. Do not publish exports, private tokens or subscriber addresses in GitHub. Never share the unsubscribe_token or confirm_hash columns.
+The list is private in the existing Supabase project `uyncwplmenormkebmecn`. Open https://supabase.com/dashboard/project/uyncwplmenormkebmecn/editor/17908?schema=public (Table Editor → **blog_subscribers**). Columns include email, status (`pending`, `confirmed`, `unsubscribed`), created_at, confirmed_at and unsubscribed_at. Filter status to confirmed for active readers; the row count gives the active total. Export selected columns as CSV for a spreadsheet. Do not publish exports, private tokens or subscriber addresses in GitHub. Never share the unsubscribe_token or confirm_hash columns.
 
 ## Services and cost
 
@@ -29,9 +29,9 @@ Confirmation links expire after 24 hours and their hashes are stored on the subs
 
 ## Automatic new-post delivery
 
-The builder emits `/subscriptions-posts.json` with the latest 100 published post IDs, titles, paths, short excerpts and dates with IST offsets. Private/withdrawn posts are excluded. The initial existing archive was seeded into `blog_subscription_posts` before delivery was enabled, preventing a historical blast. **Do not repeat the initial seed after launching: it would suppress notifications for newly published posts.**
+The builder emits `/subscriptions-posts.json` with the latest 100 published post IDs, titles, paths, original opening excerpts and dates with IST offsets. Private/withdrawn posts are excluded. The initial existing archive was seeded into `blog_subscription_posts` before delivery was enabled, preventing a historical blast. **Do not repeat the initial seed after launching: it would suppress notifications for newly published posts.**
 
-The private worker discovers unseen posts due within the past 7 days and queues one email per confirmed subscriber. It only notifies people who had confirmed before that post's publication date. Future posts wait until due; edits to an existing ID do not send again. Article text/photos are not copied into emails; they contain the title, short excerpt and article link. Preserve IDs when editing a post.
+The private worker discovers unseen posts due within the past 7 days and queues one email per confirmed subscriber. It only queues people already confirmed when that new post is discovered; later signups do not receive older posts. Future posts wait until due; edits to an existing ID do not send again. Article text/photos are not copied into emails; they contain the title, original opening words ending in “…”, and the article link. No generated post summary is used. Preserve IDs when editing a post.
 
 The private `blog_subscription_mail` outbox records queued/sending/sent/failed/skipped jobs. It persists the exact email payload and stable Resend idempotency key across retries. Leases prevent simultaneous workers from claiming the same job; retries stop after 8 attempts or 23 hours to stay within the provider's idempotency window. Before sending a post, the worker rechecks that its ID is still in the public manifest. Supabase `sent` means the provider accepted the message; consult Resend for actual delivered/bounced status. Resend's suppression handling applies; bounce status is not automatically copied back into the subscriber table.
 
@@ -42,3 +42,7 @@ To pause new emails, disable `blog-reader-emails` in Supabase Cron; leave commen
 For a move or backup, privately export blog_subscribers, blog_subscription_posts and blog_subscription_mail; subscriber data is not in a GitHub clone. Never drop the Supabase project until the export is verified. Backups remain manual on the user's prompt.
 
 Validation: Python tests, Node comment/subscription handler tests, actual database rollback checks, responsive UI review, and an owner-only confirmation/new-post/unsubscribe delivery test before rollout. Record completed live checks and dates below; do not infer delivery from a queued job.
+
+## Verified live on 28 November 2026
+
+Sender domain verified in Resend. Free transactional plan confirmed at 100/day and 3,000/month; pay-as-you-go remains off. Supabase organisation and Cloudflare domain remain Free. Existing 378 posts were seeded before activation. Live signup to the approved owner address was stored pending; confirmation and new-post emails both showed Delivered in Resend. The website confirmation changed status to confirmed, and the unsubscribe flow changed it to unsubscribed. The one test subscriber is retained as unsubscribed, with no active test subscription. Guest subscriber-table reads return 401; public-key-only delivery requests return 401. Real database rollback checks passed with no test data retained.

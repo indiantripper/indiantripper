@@ -119,3 +119,13 @@ Updated 18 November 2026. Prioritise changes that help new and returning readers
 - [ ] Then: voluntary reader email subscriptions, separate from moderation alerts.
 - Comment backups: the user plans to request these weekly; do not create an automatic schedule or reminder. Run the next backup when prompted.
 - Collections (हास्य, Monsoon, Lucknow then and now) are concept previews only until approved.
+
+## Completed 28 November 2026: reader paths and email follow
+
+- Added curated related-post links; series chapters preserve their ordered navigation.
+- Collections were tried and then removed at the user’s request. Deferred for later; no collection pages or navigation remain.
+- Removed “The pages” archive heading and language selector at the user's request.
+- Added voluntary, confirmed reader email signup below posts and in the footer, with private subscriber tracking and unsubscribe. See SUBSCRIPTIONS.md for setup, limits and live tests. Everything uses existing free plans; no paid overages or upgrades.
+- Backups remain manual, on the user's next prompt.
+
+- Favourites, the homepage favourite and email previews use original opening words with “…”. Removed the generated summaries; do not add new editorial teasers.

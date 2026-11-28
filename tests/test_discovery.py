@@ -25,6 +25,14 @@ class Discovery(unittest.TestCase):
         site.cats = [{'slug': 'poem-humor-fiction', 'name': 'Poems & Stories'}]
         return site
 
+    def test_favourite_opening_uses_authored_words_and_skips_summaries_and_captions(self):
+        post = self.post(form='prose', excerpt='An invented summary.', raw='<figure><img src="/photo.jpg"><figcaption>A caption</figcaption></figure><p>These are the author’s opening words.</p><script>Hidden</script><p>The next line.</p>')
+        opening = blog.opening_excerpt(post)
+        self.assertEqual(opening, 'These are the author’s opening words. The next line…')
+        self.assertNotIn('invented', opening)
+        self.assertNotIn('caption', opening)
+        self.assertNotIn('Hidden', opening)
+
     def test_poem_preview_preserves_four_authored_lines(self):
         post = self.post()
         self.assertEqual(blog.verse_lines(post), ['One', 'Two', 'Three', 'Four'])
