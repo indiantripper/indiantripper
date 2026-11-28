@@ -80,3 +80,9 @@ The user requested complete removal of Underlined on 26 November 2026. Do not re
 ## Story series
 
 `content/series.json` defines chapter order by permanent post ID. अंतर्द्वंद is `/series/antardwand/`, with IDs 4176, 4179, 4181, 4183 in that order. Chapters retain their original addresses, text and comments; the builder adds series context and ordered adjacent-chapter links. Poems & Stories links to the series page. Future series must reference published, unique chapter IDs. Related-post suggestions and reader email signup are next after this first requested step. Comment backups are manual on the user’s prompt (planned weekly), not scheduled.
+
+## Collections, related posts and reader email
+
+`content/collections.json` defines हास्य, Monsoon and Lucknow collections, reached by a small link inside Favourites; no new main-menu tab. `content/related-posts.json` defines up to two connected suggestions on selected posts; series chapters retain their ordered reading path. Archive listings no longer show “The pages” or a language selector, as requested.
+
+Reader email setup and subscriber tracking are documented in `SUBSCRIPTIONS.md`. Subscribers are private Supabase data, never GitHub content. Keep everything on free plans; never enable a paid upgrade or overages without a new explicit request.

@@ -3,3 +3,7 @@ project_id = "uyncwplmenormkebmecn"
 [functions.blog-comments]
 # Guest endpoint. Every submission is checked with Turnstile and server-side limits.
 verify_jwt = false
+
+[functions.blog-subscriptions]
+# Public signup is challenge-checked; delivery requires a separate private token.
+verify_jwt = false

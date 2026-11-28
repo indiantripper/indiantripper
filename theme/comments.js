@@ -71,13 +71,13 @@
   more.addEventListener('click',load);
   function loadTurnstile() {
     if (window.turnstile) return Promise.resolve();
-    if (widgetLoading) return widgetLoading;
-    widgetLoading = new Promise(function (resolve,reject) {
+    if (window.ttTurnstileLoading) return window.ttTurnstileLoading;
+    window.ttTurnstileLoading = new Promise(function (resolve,reject) {
       var script = document.createElement('script'); script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.async = true; script.onload = resolve; script.onerror = function () { script.remove(); widgetLoading = null; reject(new Error('The spam check could not load. Please reopen the form to retry.')); };
+      script.async = true; script.onload = resolve; script.onerror = function () { script.remove(); window.ttTurnstileLoading = null; reject(new Error('The spam check could not load. Please reopen the form to retry.')); };
       document.head.append(script);
     });
-    return widgetLoading;
+    return window.ttTurnstileLoading;
   }
   function startWidget() {
     if (preview) { message('Comments can be sent from the live website.'); return; }

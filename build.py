@@ -414,13 +414,78 @@ class Site:
             cfg = self.comments_config
             if not re.fullmatch(r'https://[a-z0-9]+\.supabase\.co', cfg.get('supabase_url', '')) or not cfg.get('publishable_key', '').startswith('sb_publishable_') or not cfg.get('turnstile_site_key'):
                 raise ValueError('Comments need a Supabase URL, publishable key and Turnstile site key. Never put a secret key here.')
+        subscription_file = os.path.join(CONTENT, 'subscriptions.json')
+        self.subscriptions_config = json.load(open(subscription_file, encoding='utf-8')) if os.path.exists(subscription_file) else {}
+        if self.subscriptions_config.get('enabled'):
+            cfg = self.subscriptions_config
+            if not re.fullmatch(r'https://[a-z0-9]+\.supabase\.co', cfg.get('supabase_url', '')) or not cfg.get('publishable_key', '').startswith('sb_publishable_') or not cfg.get('turnstile_site_key'):
+                raise ValueError('Subscriptions need public configuration only.')
         self.posts, self.problems = load(self.site)
         self.share_paths = self.load_share_paths()
         self.series = self.load_series()
+        self.collections, self.related_posts = self.load_reading_paths()
         counts = self.cat_counts()
         self.cats.sort(key=lambda c: (-counts.get(c['slug'], 0), c['name'].casefold()))
         self.pages_written = 0
         self.asset_v = ''
+
+    def load_reading_paths(self):
+        def optional(name, fallback):
+            path = os.path.join(CONTENT, name)
+            return json.load(open(path, encoding='utf-8')) if os.path.exists(path) else fallback
+        collections = optional('collections.json', [])
+        related = optional('related-posts.json', {})
+        published = {p['id'] for p in self.posts}
+        paths = set()
+        for item in collections:
+            if not re.fullmatch(r'/collections/[a-z0-9-]+/', item['path']) or item['path'] in paths:
+                raise ValueError('Invalid or duplicate collection path')
+            paths.add(item['path'])
+            ids = [c['post_id'] for c in item['posts']]
+            if not ids or len(ids) != len(set(ids)) or set(ids) - published:
+                raise ValueError('Collection references missing, unpublished or duplicate posts')
+        for key, ids in related.items():
+            if key not in published or key in ids or len(ids) != len(set(ids)) or set(ids) - published:
+                raise ValueError('Invalid related-post selection: ' + key)
+        return collections, related
+
+    def collection_pages(self):
+        by_id = {p['id']: p for p in self.posts}
+        items = []
+        for collection in self.collections:
+            cards = []
+            for choice in collection['posts']:
+                p = by_id[choice['post_id']]
+                cards.append('<li><a href="%s"><span class="collection-year">%s</span><div><h2 lang="%s">%s</h2><p>%s</p></div><span aria-hidden="true">↗</span></a></li>' % (
+                    esc(self.u(p['path'])), p['date'].year, p['lang'], esc(html.unescape(p['title'])), esc(choice['note'])))
+            intro = self.archive_intro('A path through the notebook', collection['title'], collection['description'])
+            body = '<main class="wrap collection-page"><a class="text-link" href="%s">← Collections</a>%s<ol class="collection-posts">%s</ol></main>' % (esc(self.u('/collections/')), intro, ''.join(cards))
+            self.write(collection['path'], self.page(collection['path'], collection['title'] + ' – ' + self.site['title'], body, body_class='reading-collection', description=collection['description']))
+            items.append('<li><a href="%s"><div><h2 lang="%s">%s</h2><p>%s</p></div><span aria-hidden="true">→</span></a></li>' % (
+                esc(self.u(collection['path'])), 'hi' if is_hindi(collection['title']) else 'en', esc(collection['title']), esc(collection['description'])))
+        body = '<main class="wrap collection-page">%s<ul class="collection-index">%s</ul></main>' % (
+            self.archive_intro('Favourites', 'Collections', 'A few paths through the notebook.'), ''.join(items))
+        self.write('/collections/', self.page('/collections/', 'Collections – ' + self.site['title'], body, body_class='collections'))
+
+    def related_posts_html(self, post):
+        if self.series_context(post)[0]:
+            return ''
+        ids = list(getattr(self, 'related_posts', {}).get(post['id'], []))
+        if not ids:
+            for collection in getattr(self, 'collections', []):
+                members = [c['post_id'] for c in collection['posts']]
+                if post['id'] in members:
+                    ids.extend(key for key in members if key != post['id'])
+        by_id = {p['id']: p for p in self.posts}
+        chosen = list(dict.fromkeys(key for key in ids if key in by_id and key != post['id']))[:2]
+        if not chosen:
+            return ''
+        cards = []
+        for key in chosen:
+            p = by_id[key]
+            cards.append('<a href="%s"><h3 lang="%s">%s</h3><span class="mono">%s · %s</span></a>' % (
+                esc(self.u(p['path'])), p['lang'], esc(html.unescape(p['title'])), p['date'].year, self.reading(p)))
+        return '<section class="related-reading"><h2 class="label">READ NEXT</h2><nav aria-label="Related posts">%s</nav></section>' % ''.join(cards)
 
     def load_series(self):
         path = os.path.join(CONTENT, 'series.json')
@@ -696,8 +761,8 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
 <button class="icon-btn" id="tt-theme" aria-label="Switch light or dark mode"><span class="theme-dark">%(moon)s</span><span class="theme-light">%(sun)s</span></button>
 <button class="icon-btn text-size-icon" id="tt-text-size" aria-label="Change text size" title="Change text size">Aa</button></nav></header>
 <div id="content">%(body)s</div>
-<footer class="wrap site-footer"><div><a class="footer-title" href="%(home)s">%(site)s</a><p>Somewhere between a memory and a thought.</p></div><nav aria-label="Footer"><a href="%(start)s">Favourites</a><a href="%(threads)s">Threads</a><a href="%(years)s">The years</a><a href="%(about)s">About</a><a href="%(random)s">Surprise me</a><a href="%(feed)s">RSS</a><span>© %(year)s Harsh</span></nav></footer>
-<div class="toast" id="tt-toast" role="status" aria-live="polite"></div><script src="%(js)s" defer></script>%(comments_script)s</body></html>''' % {
+<footer class="wrap site-footer"><div><a class="footer-title" href="%(home)s">%(site)s</a><p>Somewhere between a memory and a thought.</p></div><nav aria-label="Footer"><a href="%(start)s">Favourites</a><a href="%(threads)s">Threads</a><a href="%(years)s">The years</a><a href="%(about)s">About</a><a href="%(random)s">Surprise me</a>%(subscribe_link)s<a href="%(feed)s">RSS</a><span>© %(year)s Harsh</span></nav></footer>
+<div class="toast" id="tt-toast" role="status" aria-live="polite"></div><script src="%(js)s" defer></script>%(comments_script)s%(subscriptions_script)s</body></html>''' % {
             'lang': esc(s.get('language', 'en-US')), 'base': esc(self.base), 'title': esc(html.unescape(title)),
             'description': esc(description), 'robots': robots, 'canonical': esc(self.canonical(path)),
             'site': esc(s['title']), 'og_type': og_type, 'feed': self.u('/feed.xml'), 'fonts': esc(FONTS),
@@ -713,6 +778,8 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
             'user_icon': icon('user'), 'search_icon': icon('search'), 'moon': icon('moon'), 'sun': icon('sun'),
             'settings_icon': icon('settings'), 'story_filter': story_filter,
             'comments_script': ('<script src="%s" defer></script>' % esc(self.u('/assets/comments.js') + self.asset_v)) if singular and self.comments_config.get('enabled') else '',
+            'subscribe_link': '<a href="%s">Follow by email</a>' % esc(self.u('/subscribe/')) if self.subscriptions_config.get('enabled') else '',
+            'subscriptions_script': '<script src="%s" defer></script>' % esc(self.u('/assets/subscriptions.js') + self.asset_v) if self.subscriptions_config.get('enabled') else '',
             'social_image': esc(self.canonical(social_image)), 'social_alt': esc(social_alt)}
 
     def search_form(self):
@@ -769,7 +836,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                                  'हिंदी' if post['lang'] == 'hi' else 'English', post['date'].year,
                                  post['lang'], esc(html.unescape(post['title'])), picture, esc(choice['note'])))
             sections.append('<section class="start-group"><h2>%s</h2><div class="start-grid">%s</div></section>' % (esc(group['title']), ''.join(cards)))
-        body = '<main class="wrap start-page"><h1 class="screen-reader-text">Favourites</h1>%s</main>' % ''.join(sections)
+        body = '<main class="wrap start-page"><h1 class="screen-reader-text">Favourites</h1><p class="collections-invitation"><a class="text-link" href="%s">Explore collections →</a></p>%s</main>' % (esc(self.u('/collections/')), ''.join(sections))
         self.write('/favourites/', self.page('/favourites/', 'Favourites – ' + self.site['title'], body, body_class='favourites', description=collection['description']))
         # Preserve the former introduction URL for existing bookmarks and shared links.
         destination = self.u('/favourites/')
@@ -834,9 +901,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                     chapter_ids = {c['post_id'] for c in item['chapters']}
                     if any(p['id'] in chapter_ids for p in posts):
                         hub_heading += '<p class="series-discovery"><a class="text-link" href="%s" lang="hi">%s: सभी भाग क्रम से पढ़ें →</a></p>' % (esc(self.u(item['path'])), esc(item['title']))
-            filters = '' if is_home else '<div class="list-toolbar"><h2 class="label">The pages</h2></div>'
-            if side:
-                filters += '<div class="archive-language">%s</div>' % self.story_language_control(root, lang)
+            filters = ''
             content = '%s%s%s%s' % (hub_heading, filters, rows, self.pagination(base_path, n, total))
             if side:
                 content = '<div class="browse-layout">%s<div class="browse-posts">%s</div></div>' % (side, content)
@@ -903,6 +968,24 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                     section_id, esc(post['id']), esc(cfg['supabase_url'] + '/functions/v1/blog-comments'), esc(cfg['publishable_key']),
                     esc(cfg['turnstile_site_key']), 'true' if self.preview else 'false')
 
+    def subscription_form(self, standalone=False):
+        cfg = self.subscriptions_config
+        if not cfg.get('enabled'):
+            return ''
+        action = '<div data-subscription-action hidden><p></p><button type="button" class="subscription-submit"></button></div>' if standalone else ''
+        return ('<section class="email-signup" data-subscriptions data-endpoint="%s" data-key="%s" data-sitekey="%s" data-preview="%s">'
+                '<div data-subscription-intro><h2>A new page, when I write one.</h2><p>Get new posts by email. No account needed. Unsubscribe whenever you like.</p></div>'
+                '%s<form><label for="subscribe-email">Email address</label><div class="email-signup-row"><input id="subscribe-email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"><button class="subscription-submit" type="submit" disabled>Subscribe</button></div>'
+                '<div class="comment-honeypot" aria-hidden="true"><label>Leave this blank<input name="website" tabindex="-1" autocomplete="off"></label></div><div data-subscription-turnstile></div>'
+                '<p class="email-privacy">I’ll send a confirmation first. Your email stays private and is used only for blog updates.</p></form><p class="subscription-status" data-subscription-status role="status" aria-live="polite"></p><noscript>Please enable JavaScript to subscribe.</noscript></section>') % (
+                    esc(cfg['supabase_url'] + '/functions/v1/blog-subscriptions'), esc(cfg['publishable_key']), esc(cfg['turnstile_site_key']), 'true' if self.preview else 'false', action)
+
+    def subscription_page(self):
+        if not self.subscriptions_config.get('enabled'):
+            return
+        body = '<main class="wrap subscription-page"><h1 class="screen-reader-text">Follow by email</h1>%s</main>' % self.subscription_form(True)
+        self.write('/subscribe/', self.page('/subscribe/', 'Follow by email – ' + self.site['title'], body, noindex=True))
+
     def single(self, i):
         p = self.posts[i]
         image, image_alt = self.post_image(p)
@@ -916,14 +999,14 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                 self.u(other['path']), label, other['lang'], esc(html.unescape(other['title']))) if other else '<span></span>'
         cats = ''.join('<a href="%s">%s</a>' % (self.u('/category/%s/' % c), self.category_label(c)) for c in p['cats'])
         body = '''<main class="wrap reader"><div class="reader-tools"><a class="back" href="%(home)s">← <span class="back-long">Back to the notebook</span><span class="back-short">Home</span></a><div class="reader-actions">%(share)s</div></div>
-<article id="post-%(id)s" class="single-entry post">%(cat)s<h1 class="entry-title" lang="%(lang)s">%(title)s</h1><div class="byline"><span class="author-initial" aria-hidden="true">H</span><div><span>%(author)s</span><time datetime="%(iso)s">%(date)s</time></div><span class="reading-time">%(reading)s</span></div>%(series_intro)s<div class="entry-content" lang="%(lang)s">%(content)s</div><div class="article-ending"><span aria-hidden="true">✳</span><nav class="post-threads" aria-label="This post’s threads">%(cats)s</nav></div></article>%(series_next)s
+<article id="post-%(id)s" class="single-entry post">%(cat)s<h1 class="entry-title" lang="%(lang)s">%(title)s</h1><div class="byline"><span class="author-initial" aria-hidden="true">H</span><div><span>%(author)s</span><time datetime="%(iso)s">%(date)s</time></div><span class="reading-time">%(reading)s</span></div>%(series_intro)s<div class="entry-content" lang="%(lang)s">%(content)s</div><div class="article-ending"><span aria-hidden="true">✳</span><nav class="post-threads" aria-label="This post’s threads">%(cats)s</nav></div></article>%(series_next)s%(related)s
 <section class="author-note"><span class="author-initial" aria-hidden="true">H</span><div><h2>Written by %(author)s</h2><p>I’ve been keeping these pages since 2008. Some posts are trips, some are poems, most are just life.</p><a class="text-link" href="%(about)s">A little about me →</a></div></section>
-%(comments)s%(more_posts)s</main>''' % {
+%(signup)s%(comments)s%(more_posts)s</main>''' % {
             'home': self.u('/'), 'id': esc(p['id']), 'cat': self.first_cat(p), 'lang': p['lang'],
             'title': esc(html.unescape(p['title'])), 'author': esc(self.site.get('author', 'Harsh')),
             'iso': p['date'].isoformat(), 'date': fmt_date(p['date'], 'long'), 'reading': self.reading(p),
             'content': render_body(p['raw'], self.site, self.base), 'cats': cats, 'about': self.u('/about/'),
-            'comments': self.comments_html(p) + self.live_comments_html(p), 'series_intro': series_intro, 'series_next': series_next,
+            'signup': self.subscription_form(), 'comments': self.comments_html(p) + self.live_comments_html(p), 'series_intro': series_intro, 'series_next': series_next, 'related': self.related_posts_html(p),
             'more_posts': '' if series_next else '<section class="next-pages"><h2 class="label">STAY A LITTLE LONGER</h2><nav class="post-nav" aria-label="More posts">%s</nav></section>' % nav, 'share': self.share_controls(p, image)}
         desc = html.unescape(p.setdefault('excerpt_html', excerpt_of(p)))[:300]
         title = '%s – %s' % (html.unescape(p['title']), self.site['title'])
@@ -956,6 +1039,8 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         posts = self.posts
         self.write('/comments-posts.json', json.dumps({'posts': [p['id'] for p in posts], 'details': {p['id']: {'title': html.unescape(p['title']), 'path': p['path']} for p in posts}}, ensure_ascii=False, separators=(',', ':')))
         self.pages_written -= 1
+        self.write('/subscriptions-posts.json', json.dumps({'posts': [{'id': p['id'], 'title': html.unescape(p['title']), 'path': p['path'], 'excerpt': html.unescape(excerpt_of(p))[:300], 'published_at': p['date'].replace(tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))).isoformat()} for p in posts[:100]]}, ensure_ascii=False, separators=(',', ':')))
+        self.pages_written -= 1
         for i in range(len(posts)):
             self.single(i)
 
@@ -965,6 +1050,8 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         self.listing('/', posts, home_title, intro=intro, body_class='home blog')
         self.start_here()
         self.series_pages()
+        self.collection_pages()
+        self.subscription_page()
         for lang, label in (('hi', 'हिंदी'), ('en', 'English')):
             self.listing('/lang/%s/' % lang, [p for p in posts if p['lang'] == lang], '%s – %s' % (label, s['title']),
                          lang=lang, intro=self.archive_intro('The notebook', label), noindex=True)
@@ -1047,6 +1134,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                        esc(s['title']), s['site_url'], esc(s.get('description', '')), esc(s.get('language', 'en-US')), items))
         urls = ['<url><loc>%s%s</loc></url>' % (s['site_url'], path) for path in ['/', '/favourites/', '/threads/', '/about/']]
         urls += ['<url><loc>%s</loc></url>' % esc(self.canonical(item['path'])) for item in self.series]
+        urls += ['<url><loc>%s</loc></url>' % esc(self.canonical(path)) for path in ['/collections/'] + [c['path'] for c in self.collections]]
         urls += ['<url><loc>%s</loc><lastmod>%s</lastmod></url>' % (esc(self.canonical(p['path'])), p['date'].strftime('%Y-%m-%d')) for p in posts]
         urls += ['<url><loc>%s</loc></url>' % self.canonical('/category/%s/' % c['slug']) for c in self.cats if any(c['slug'] in p['cats'] for p in posts)]
         self.write('/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s\n</urlset>\n' % '\n'.join(urls))
