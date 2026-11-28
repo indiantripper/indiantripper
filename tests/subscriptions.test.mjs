@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const src=await readFile(new URL('../supabase/functions/blog-subscriptions/index.ts',import.meta.url),'utf8');
 const{createHandler,mailPayload,hashToken,previewExcerpt}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
-const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_SECRET_KEYS:'{"default":"private"}',SUPABASE_PUBLISHABLE_KEYS:'{"default":"public"}',TURNSTILE_SECRET_KEY:'challenge-secret',RESEND_API_KEY:'send-secret',SUBSCRIPTIONS_FROM:'Time Turner <stories@updates.indiantripper.in>',SUBSCRIPTIONS_WORKER_TOKEN:'private-worker-token-'.repeat(3)};
+const env={COMMENTS_NOTIFY_TO:'owner@example.com',SUPABASE_URL:'https://test.supabase.co',SUPABASE_SECRET_KEYS:'{"default":"private"}',SUPABASE_PUBLISHABLE_KEYS:'{"default":"public"}',TURNSTILE_SECRET_KEY:'challenge-secret',RESEND_API_KEY:'send-secret',SUBSCRIPTIONS_FROM:'Time Turner <stories@updates.indiantripper.in>',SUBSCRIPTIONS_WORKER_TOKEN:'private-worker-token-'.repeat(3)};
 const token='a'.repeat(64),row={id:'mail-1',lease_token:'lease',kind:'post',post_id:'4227',email:'reader@example.com',unsubscribe_token:'b'.repeat(64),title:'वक्त <tag>',path:'/2026/waqt/',excerpt:'A & B'};
 function mock(opts={}){const calls=[];return {calls,fetcher:async(url,init={})=>{calls.push({url:String(url),init});if(String(url).includes('siteverify'))return Response.json(opts.challenge||{success:true,hostname:'indiantripper.in',action:'subscribe',cdata:'newsletter'});if(String(url).endsWith('subscriptions-posts.json'))return Response.json({posts:opts.posts||[{id:'4227',title:'वक्त',path:'/2026/waqt/',excerpt:'Time',published_at:'2026-11-28T12:00:00+05:30'}]});if(String(url).includes('claim_blog'))return Response.json(calls.filter(c=>c.url.includes('claim_blog')).length===1?[{...row,...opts.row}]:[]);if(String(url).includes('prepare_blog'))return Response.json(JSON.parse(init.body).p_payload);if(String(url).includes('api.resend.com'))return opts.providerFail?Response.json({error:'private'},{status:429}):Response.json({id:'provider-id'});if(opts.dbFail)throw Error('db');return Response.json(true);}};}
 const request=(data,headers={})=>new Request('https://test.supabase.co/functions/v1/blog-subscriptions',{method:'POST',headers:{origin:'https://indiantripper.in',apikey:'public','content-type':'application/json',...headers},body:JSON.stringify(data)});
@@ -25,4 +25,14 @@ test('new-post preview is short, ends with ellipsis and falls back to live conte
  const m=mock({row:{excerpt:''}});await createHandler(env,m.fetcher)(worker());
  const payload=JSON.parse(m.calls.find(c=>c.url.includes('api.resend.com')).init.body);
  assert.match(payload.text,/Time…/);assert.match(payload.html,/Time…/);
+});
+
+test('confirmed subscriber alerts go only to the configured owner, without reader tokens',async()=>{
+ const m=mock({row:{kind:'owner_alert',post_id:null,payload:null}});
+ const r=await createHandler(env,m.fetcher)(worker());assert.equal(r.status,200);
+ const sent=JSON.parse(m.calls.find(c=>c.url.includes('api.resend.com')).init.body);
+ assert.deepEqual(sent.to,['owner@example.com']);assert.match(sent.subject,/new confirmed subscriber/);
+ assert.match(sent.text,/reader@example.com/);assert.match(sent.text,/No approval is needed/);
+ assert.equal(JSON.stringify(sent).includes(row.unsubscribe_token),false);
+ assert.equal(sent.html,undefined);
 });

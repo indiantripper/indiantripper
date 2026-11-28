@@ -90,3 +90,5 @@ Reader email setup and subscriber tracking are documented in `SUBSCRIPTIONS.md`.
 ## Preview copy
 
 Use the author's own opening words with an ellipsis for Favourites, the rotating homepage favourite and reader emails. Do not add AI-written post summaries or notes. `opening_excerpt()` extracts directly from article content and skips figures/captions; Favourites stores only the chosen IDs. Preserve article bodies.
+
+Favourites show at most two visual lines and only number/year metadata (no Hindi/English label). First confirmed subscriptions also queue an owner email alert; no subscriber approval is needed. See SUBSCRIPTIONS.md.

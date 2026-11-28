@@ -169,3 +169,6 @@
 
 /* Connected reading stays aligned with the article column. */
 .related-reading{max-width:var(--col);margin:24px auto 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:24px 0 28px}.related-reading>h2{margin-bottom:16px}.related-reading nav{display:grid;grid-template-columns:1fr 1fr;gap:30px}.related-reading nav a{text-decoration:none}.related-reading h3{font-size:23px;margin-bottom:8px}@media(max-width:600px){.related-reading nav{grid-template-columns:1fr;gap:22px}.related-reading h3{font-size:22px}}
+
+/* Favourites: two lines of original text, without redundant language labels. */
+.start-card p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}

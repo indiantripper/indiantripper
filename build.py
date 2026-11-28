@@ -810,10 +810,10 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                 number += 1
                 image = self.thumbnail(post)
                 picture = '<img class="start-thumb" src="%s" alt="" loading="lazy" width="144" height="108">' % esc(self.u(image)) if image else ''
-                cards.append('<a class="start-card%s" href="%s"><span class="start-meta">%02d · %s · %s</span>'
+                cards.append('<a class="start-card%s" href="%s"><span class="start-meta">%02d · %s</span>'
                              '<h3 lang="%s">%s</h3>%s<p lang="%s">%s</p></a>' % (
                                  ' has-image' if image else '', self.u(post['path']), number,
-                                 'हिंदी' if post['lang'] == 'hi' else 'English', post['date'].year,
+                                 post['date'].year,
                                  post['lang'], esc(html.unescape(post['title'])), picture, post['lang'], opening_excerpt(post)))
             sections.append('<section class="start-group"><h2>%s</h2><div class="start-grid">%s</div></section>' % (esc(group['title']), ''.join(cards)))
         body = '<main class="wrap start-page"><h1 class="screen-reader-text">Favourites</h1>%s</main>' % ''.join(sections)

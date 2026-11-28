@@ -18,7 +18,13 @@ export function previewExcerpt(value){
  let cut=Array.from(text).slice(0,220).join('');if(cut.length<text.length)cut=cut.replace(/\s+\S*$/u,'');
  return cut.trim()+'…';
 }
-export function mailPayload(row,from){
+export function mailPayload(row,from,owner){
+ if(row.kind==='owner_alert'){
+  if(!owner || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(owner))throw Error('owner_not_configured');
+  return {from,to:[owner],subject:'Time Turner: new confirmed subscriber',
+   text:'A new reader has confirmed their email subscription.\n\nEmail: '+row.email+'\n\nNo approval is needed. They will receive future posts automatically.\n\nView your private subscriber list:\nhttps://supabase.com/dashboard/project/uyncwplmenormkebmecn/editor/17908?schema=public\n'};
+ }
+
  const unsubscribe=SITE+'/subscribe/#action=unsubscribe&token='+row.unsubscribe_token;
  let subject,text,heading,copy,url,label;
  if(row.kind==='confirmation'){
@@ -45,7 +51,7 @@ export function createHandler(env,fetcher=fetch){
   row=(await rpc('claim_blog_subscription_mail'))?.[0];if(!row)return false;
   if(row.kind==='post'&&!liveIds.has(row.post_id)){await rpc('finish_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_error:'post_unavailable',p_skip:true});return true;}
   let payload=row.payload;
-  if(!payload||payload.confirmation_token){payload=await rpc('prepare_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_payload:mailPayload({...row,excerpt:row.excerpt||details.get(row.post_id)?.excerpt||''},env.SUBSCRIPTIONS_FROM)});}
+  if(!payload||payload.confirmation_token){payload=await rpc('prepare_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_payload:mailPayload({...row,excerpt:row.excerpt||details.get(row.post_id)?.excerpt||''},env.SUBSCRIPTIONS_FROM,env.COMMENTS_NOTIFY_TO)});}
   if(!payload)return true;
   const r=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'subscription-mail/'+row.id},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('provider_http_'+r.status);if(typeof(await r.json()).id!=='string')throw Error('provider_unconfirmed');

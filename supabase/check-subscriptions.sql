@@ -11,6 +11,9 @@ begin
  if (select status from public.blog_subscribers where id=sid)<>'pending' then raise exception 'not pending'; end if;
  if public.confirm_blog_subscription(repeat('c',64)) then raise exception 'bad token accepted'; end if;
  if not public.confirm_blog_subscription(repeat('a',64)) then raise exception 'confirmation failed'; end if;
+ if (select count(*) from public.blog_subscription_mail where subscriber_id=sid and kind='owner_alert')<>1 then raise exception 'owner alert not queued'; end if;
+ perform public.confirm_blog_subscription(repeat('a',64));
+ if (select count(*) from public.blog_subscription_mail where subscriber_id=sid and kind='owner_alert')<>1 then raise exception 'duplicate owner alert'; end if;
  -- A newly discovered future post must not be marked seen or mailed early.
  perform public.queue_blog_subscription_posts(jsonb_build_array(jsonb_build_object('id','future-test','title','Future','path','/future/','excerpt','test','published_at',now()+interval '1 day')));
  if exists(select 1 from public.blog_subscription_posts where post_id='future-test') then raise exception 'future post marked seen'; end if;
@@ -32,7 +35,7 @@ begin
  result:=public.unsubscribe_blog_reader((select unsubscribe_token from public.blog_subscribers where id=sid));
  if not result or (select status from public.blog_subscribers where id=sid)<>'unsubscribed' then raise exception 'unsubscribe failed'; end if;
  if public.confirm_blog_subscription(repeat('a',64)) then raise exception 'old link re-subscribed'; end if;
- if exists(select 1 from public.blog_subscription_mail where subscriber_id=sid and state in ('queued','sending')) then raise exception 'mail after unsubscribe'; end if;
+ if exists(select 1 from public.blog_subscription_mail where subscriber_id=sid and kind<>'owner_alert' and state in ('queued','sending')) then raise exception 'mail after unsubscribe'; end if;
 end $$;
 rollback;
 select 'Privacy, confirmation, future/historical posts, duplicate delivery, leases, retries and unsubscribe checks passed; test data rolled back.' as result;

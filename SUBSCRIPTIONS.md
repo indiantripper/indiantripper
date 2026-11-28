@@ -46,3 +46,7 @@ Validation: Python tests, Node comment/subscription handler tests, actual databa
 ## Verified live on 28 November 2026
 
 Sender domain verified in Resend. Free transactional plan confirmed at 100/day and 3,000/month; pay-as-you-go remains off. Supabase organisation and Cloudflare domain remain Free. Existing 378 posts were seeded before activation. Live signup to the approved owner address was stored pending; confirmation and new-post emails both showed Delivered in Resend. The website confirmation changed status to confirmed, and the unsubscribe flow changed it to unsubscribed. The one test subscriber is retained as unsubscribed, with no active test subscription. Guest subscriber-table reads return 401; public-key-only delivery requests return 401. Real database rollback checks passed with no test data retained.
+
+## Owner alerts for new subscribers
+
+The first transition to confirmed queues one owner-only alert with the reader's email and a link to the private subscriber list. Pending signups never notify the owner; repeated confirmation clicks and later re-subscriptions do not duplicate the first-subscriber alert. No owner approval is required. The alert uses the existing protected COMMENTS_NOTIFY_TO recipient and the reader-email sender, with the same retry worker and free-plan allowance. Reader unsubscribe tokens are never included in an owner alert. Reader unsubscription cancels their pending reader emails, while retaining the operational owner notification. The migration does not backfill existing subscribers.
