@@ -82,3 +82,16 @@ class ShristiArchive(unittest.TestCase):
             self.assertFalse(posts[0]['undated'])
             self.assertEqual(posts[0]['cats'],['travel'])
             self.assertEqual(posts[0]['path'],'/2026/12/01/next/')
+
+    def test_every_shristi_piece_offers_two_other_pieces_from_her_section(self):
+        for post in self.site.posts:
+            if post['author'] != 'Shristi':
+                continue
+            output = self.site.related_posts_html(post)
+            links = re.findall(r'<a href="([^"]+)"', output)
+            self.assertEqual(len(links), 2, post['title'])
+            self.assertEqual(len(set(links)), 2)
+            self.assertNotIn(post['path'], links)
+            eligible = {p['path'] for p in self.site.posts if p['author'] == 'Shristi'
+                        and self.site.shristi_section(p) == self.site.shristi_section(post)}
+            self.assertTrue(set(links) <= eligible)

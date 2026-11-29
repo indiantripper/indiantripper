@@ -487,6 +487,25 @@ class Site:
             return ''
         ids = list(getattr(self, 'related_posts', {}).get(post['id'], []))
         by_id = {p['id']: p for p in self.posts}
+        if not ids and post.get('author') == 'Shristi':
+            candidates = [p for p in self.posts if p.get('author') == 'Shristi' and p['id'] != post['id']
+                          and self.shristi_section(p) == self.shristi_section(post)]
+            # Match subjects within her original section, without generating any copy.
+            stop = set('about after again also always among another before being between could does doing down each even every first from have here into just know like little made make many more most much never only other over really same some something still such than that their them then there these they thing things think this those through time very want well were what when where which while will with without would your'.split())
+            def terms(p):
+                text = html.unescape(re.sub('<[^>]+>', ' ', p['raw']))
+                return set(re.findall(r'[a-z]{4,}', text.lower())) - stop
+            source = terms(post)
+            vocabulary = [terms(p) for p in candidates]
+            frequency = {word: sum(word in tokens for tokens in vocabulary) + 1 for word in source}
+            def score(pair):
+                p, tokens = pair
+                overlap = sum(1 / frequency[word] for word in source & tokens)
+                title_words = set(re.findall(r'[a-z]{4,}', html.unescape(p['title']).lower())) - stop
+                overlap += sum(2 / frequency[word] for word in source & title_words)
+                return (overlap / max(1, len(tokens)) ** .5,
+                        -abs(p.get('archive_order', 0) - post.get('archive_order', 0)), p['id'])
+            ids = [p['id'] for p, _ in sorted(zip(candidates, vocabulary), key=score, reverse=True)[:2]]
         chosen = list(dict.fromkeys(key for key in ids if key in by_id and key != post['id']))[:2]
         if not chosen:
             return ''
