@@ -366,12 +366,16 @@ def load(site):
             if meta.get('status', 'publish').lower() not in ('publish', 'published'):
                 continue
             stem = os.path.splitext(f)[0]
+            undated = meta.get('undated', '').lower() in ('true', 'yes', '1')
             try:
-                d = datetime.datetime.strptime((meta.get('date') or stem[:10]).strip()[:19].ljust(19, '0')
+                d = None if undated else datetime.datetime.strptime((meta.get('date') or stem[:10]).strip()[:19].ljust(19, '0')
                                                if len((meta.get('date') or stem[:10]).strip()) > 10
                                                else (meta.get('date') or stem[:10]).strip() + ' 00:00:00', '%Y-%m-%d %H:%M:%S')
             except ValueError:
                 problems.append('%s: date not understood (use YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)' % f)
+                continue
+            if undated and not meta.get('path'):
+                problems.append('%s: undated posts need an explicit date-free path' % f)
                 continue
             if not meta.get('title'):
                 problems.append('%s: missing "title:" line' % f)
@@ -390,6 +394,8 @@ def load(site):
             posts.append({
                 'title': meta['title'], 'date': d, 'path': path, 'id': meta.get('id') or hashlib.sha1(path.encode('utf-8')).hexdigest()[:12], 'raw': raw,
                 'excerpt': meta.get('excerpt', ''),
+                'author': meta.get('author') or site.get('author', 'Harsh'),
+                'undated': undated, 'shristi_section': meta.get('shristi_section', ''), 'archive_order': int(meta.get('archive_order') or 0),
                 'form': 'poem' if meta.get('form') == 'poem' else 'prose',
                 'image': meta.get('image', ''), 'image_alt': meta.get('image_alt', ''),
                 'share_image': meta.get('share_image', ''), 'share_slug': meta.get('share_slug', ''),
@@ -398,7 +404,7 @@ def load(site):
                 'comments': comments, 'file': f,
                 'lang': meta['language'] if meta.get('language') in ('hi', 'en') else 'hi' if is_hindi(meta['title']) else 'en',
             })
-    posts.sort(key=lambda p: (p['date'], p['id'].zfill(9)), reverse=True)
+    posts.sort(key=lambda p: (p['date'] is not None, p['date'] or datetime.datetime.min, -p['archive_order'] if p['date'] is None else 0, p['id'].zfill(9)), reverse=True)
     seen = {}
     for p in posts:
         if p['path'] in seen:
@@ -443,6 +449,30 @@ class Site:
         self.pages_written = 0
         self.asset_v = ''
 
+    SHRISTI_SECTIONS = ('Snippets', 'Poems', 'Tribute', 'Travel')
+
+    def shristi_section(self, post):
+        section = post.get('shristi_section')
+        if section in self.SHRISTI_SECTIONS:
+            return section
+        return 'Poems' if post.get('form') == 'poem' else 'Travel' if 'travel' in post['cats'] else 'Snippets'
+
+    def shristi_pages(self):
+        posts = [p for p in self.posts if p.get('author') == 'Shristi']
+        groups = {section: [p for p in posts if self.shristi_section(p) == section] for section in self.SHRISTI_SECTIONS}
+        navigation = '<nav class="shristi-sections" aria-label="Shristi’s writing">%s</nav>' % ''.join(
+            '<a href="%s">%s <span>%s</span></a>' % (esc(self.u('/shristi/' + key.lower() + '/')), key, len(groups[key])) for key in self.SHRISTI_SECTIONS)
+        intro = '<header class="shristi-heading"><h1>By Shristi</h1></header>'
+        overview = []
+        for section, members in groups.items():
+            cards = ''.join(self.row(p) for p in members[:3])
+            overview.append('<section class="shristi-group"><h2>%s</h2>%s<a class="text-link" href="%s">All %s →</a></section>' % (section, cards, esc(self.u('/shristi/' + section.lower() + '/')), section))
+            path = '/shristi/' + section.lower() + '/'
+            body = '<main class="wrap shristi-page">%s%s<h2 class="shristi-section-title">%s</h2>%s</main>' % (intro, navigation, section, ''.join(self.row(p) for p in members))
+            self.write(path, self.page(path, section + ' · By Shristi – ' + self.site['title'], body, body_class='shristi-archive'))
+        body = '<main class="wrap shristi-page">%s%s%s</main>' % (intro, navigation, ''.join(overview))
+        self.write('/shristi/', self.page('/shristi/', 'By Shristi – ' + self.site['title'], body, body_class='shristi-archive'))
+
     def load_related_posts(self):
         path = os.path.join(CONTENT, 'related-posts.json')
         related = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
@@ -464,7 +494,7 @@ class Site:
         for key in chosen:
             p = by_id[key]
             cards.append('<a href="%s"><h3 lang="%s">%s</h3><span class="mono">%s · %s</span></a>' % (
-                esc(self.u(p['path'])), p['lang'], esc(html.unescape(p['title'])), p['date'].year, self.reading(p)))
+                esc(self.u(p['path'])), p['lang'], esc(html.unescape(p['title'])), p['date'].year if p['date'] else 'Shristi', self.reading(p)))
         return '<section class="related-reading"><h2 class="label">READ NEXT</h2><nav aria-label="Related posts">%s</nav></section>' % ''.join(cards)
 
     def load_series(self):
@@ -593,6 +623,8 @@ class Site:
     def year_navigation(self, current):
         counts = {}
         for p in self.posts:
+            if p['date'] is None:
+                continue
             y = p['date'].year
             counts[y] = counts.get(y, 0) + 1
         links = ''.join('<a href="%s"%s><span>%s</span><span class="nav-count">%s</span></a>' % (
@@ -610,7 +642,7 @@ class Site:
                 if p is not None and p['id'] not in seen:
                     seen.add(p['id'])
                     picks.append({'path': self.u(p['path']), 'title': html.unescape(p['title']),
-                                  'note': html.unescape(opening_excerpt(p)), 'date': p['date'].strftime('%B %Y'), 'lang': p['lang']})
+                                  'note': html.unescape(opening_excerpt(p)), 'date': p['date'].strftime('%B %Y') if p['date'] else '', 'lang': p['lang']})
         earlier = ''
         if picks:
             pick = picks[0]
@@ -627,7 +659,7 @@ class Site:
     def post_image(self, post):
         image = post.get('share_image') or post.get('image', '')
         if not image:
-            match = re.search(r'''<img\b[^>]*\bsrc=["'](/images/[^"']+)["']''', post['raw'])
+            match = re.search(r'''<img\b(?![^>]*source-emoji)[^>]*\bsrc=["'](/images/[^"']+)["']''', post['raw'])
             image = html.unescape(match.group(1)) if match else ''
         if image.startswith('/images/') and os.path.isfile(os.path.join(ROOT, 'static', image.lstrip('/'))):
             return image, post.get('image_alt') or html.unescape(post['title'])
@@ -707,7 +739,7 @@ class Site:
                     esc(self.u(image), quote=True), post['lang'], esc(title), esc(whatsapp, quote=True),
                     esc(self.u(image), quote=True), esc(url, quote=True))
 
-    def page(self, path, title, body, body_class='', description='', singular=False, noindex=False, og_type='website', story_filter=None, social_image='/images/share/time-turner.jpg', social_alt='Time Turner — Stories from my life'):
+    def page(self, path, title, body, body_class='', description='', singular=False, noindex=False, og_type='website', story_filter=None, social_image='/images/share/time-turner.jpg', social_alt='Time Turner — Stories from my life', author=''):
         s = self.site
         description = description or s['description']
         robots = '<meta name="robots" content="noindex, nofollow">\n' if (noindex or self.preview) else ''
@@ -726,7 +758,7 @@ class Site:
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script>try{var t=localStorage.getItem('tt-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;var f=Number(localStorage.getItem('tt-fs-v2'));if(f>=19&&f<=27)document.documentElement.style.setProperty('--fs',f+'px');}catch(e){}
 document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='IMG'){i.classList.add('img-missing');var f=i.closest('figure,.wp-caption');if(f)f.classList.add('media-missing');}},true);</script>
-<title>%(title)s</title><meta name="description" content="%(description)s">
+<title>%(title)s</title>%(author_meta)s<meta name="description" content="%(description)s">
 %(robots)s<link rel="canonical" href="%(canonical)s">
 <meta property="og:site_name" content="%(site)s"><meta property="og:type" content="%(og_type)s"><meta property="og:title" content="%(title)s"><meta property="og:description" content="%(description)s"><meta property="og:url" content="%(canonical)s">
 <meta property="og:image" content="%(social_image)s"><meta property="og:image:alt" content="%(social_alt)s">
@@ -741,10 +773,10 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
 <button class="icon-btn" id="tt-theme" aria-label="Switch light or dark mode"><span class="theme-dark">%(moon)s</span><span class="theme-light">%(sun)s</span></button>
 <button class="icon-btn text-size-icon" id="tt-text-size" aria-label="Change text size" title="Change text size">Aa</button></nav></header>
 <div id="content">%(body)s</div>
-<footer class="wrap site-footer"><div><a class="footer-title" href="%(home)s">%(site)s</a><p>Somewhere between a memory and a thought.</p></div><nav aria-label="Footer"><a href="%(start)s">Favourites</a><a href="%(threads)s">Threads</a><a href="%(years)s">The years</a><a href="%(about)s">About</a><a href="%(random)s">Surprise me</a>%(subscribe_link)s<a href="%(feed)s">RSS</a><span>© %(year)s Harsh</span></nav></footer>
+<footer class="wrap site-footer"><div><a class="footer-title" href="%(home)s">%(site)s</a><p>Somewhere between a memory and a thought.</p></div><nav aria-label="Footer"><a href="%(start)s">Favourites</a><a href="%(threads)s">Threads</a><a href="%(years)s">The years</a><a href="%(about)s">About</a><a href="%(shristi)s">By Shristi</a><a href="%(random)s">Surprise me</a>%(subscribe_link)s<a href="%(feed)s">RSS</a><span>© %(year)s Harsh</span></nav></footer>
 <div class="toast" id="tt-toast" role="status" aria-live="polite"></div><script src="%(js)s" defer></script>%(comments_script)s%(subscriptions_script)s</body></html>''' % {
             'lang': esc(s.get('language', 'en-US')), 'base': esc(self.base), 'title': esc(html.unescape(title)),
-            'description': esc(description), 'robots': robots, 'canonical': esc(self.canonical(path)),
+            'author_meta': '<meta name="author" content="%s">' % esc(author) if author else '', 'description': esc(description), 'robots': robots, 'canonical': esc(self.canonical(path)),
             'site': esc(s['title']), 'og_type': og_type, 'feed': self.u('/feed.xml'), 'fonts': esc(FONTS),
             'favicon': self.u('/favicon.svg') + '?v=sprout1',
             'css': self.u('/assets/style.css') + self.asset_v, 'js': self.u('/assets/theme.js') + self.asset_v,
@@ -752,7 +784,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
             'body_class': body_class, 'home': self.u('/'), 'body': body, 'year': datetime.date.today().year,
             'start': self.u('/favourites/'), 'start_current': selected(path == '/favourites/'),
             'threads': self.u('/threads/'), 'years': self.u('/years/'), 'about': self.u('/about/'),
-            'search': self.u('/search/'), 'random': self.u('/random/'),
+            'search': self.u('/search/'), 'random': self.u('/random/'), 'shristi': self.u('/shristi/'),
             'threads_current': selected(path.startswith(('/threads/', '/category/'))),
             'years_current': selected(path.startswith('/years/') or re.match(r'^/\d{4}/', path)),
             'user_icon': icon('user'), 'search_icon': icon('search'), 'moon': icon('moon'), 'sun': icon('sun'),
@@ -774,6 +806,8 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         return ''
 
     def first_cat(self, p):
+        if p.get('author') == 'Shristi' and p.get('undated'):
+            return '<span class="cat"><a href="%s">%s</a></span>' % (esc(self.u('/shristi/' + self.shristi_section(p).lower() + '/')), self.shristi_section(p))
         if not p['cats']:
             return ''
         c = p['cats'][0]
@@ -813,7 +847,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
                 cards.append('<a class="start-card%s" href="%s"><span class="start-meta">%02d · %s</span>'
                              '<h3 lang="%s">%s</h3>%s<p lang="%s">%s</p></a>' % (
                                  ' has-image' if image else '', self.u(post['path']), number,
-                                 post['date'].year,
+                                 post['date'].year if post['date'] else '',
                                  post['lang'], esc(html.unescape(post['title'])), picture, post['lang'], opening_excerpt(post)))
             sections.append('<section class="start-group"><h2>%s</h2><div class="start-grid">%s</div></section>' % (esc(group['title']), ''.join(cards)))
         body = '<main class="wrap start-page"><h1 class="screen-reader-text">Favourites</h1>%s</main>' % ''.join(sections)
@@ -828,13 +862,15 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         comments = '<span>%s</span>' % plural(n, 'comment') if n else ''
         image = self.thumbnail(p)
         picture = '<a class="row-thumbnail" href="%s" aria-label="Read %s"><img src="%s" alt="" loading="lazy" width="160" height="120"></a>' % (self.u(p['path']), esc(html.unescape(p['title'])), esc(self.u(image))) if image else ''
+        when = ('<time datetime="%s">%s</time><span>%s</span>' % (p['date'].strftime('%Y-%m-%d'), p['date'].strftime('%d %b').lstrip('0').upper(), p['date'].year)) if p['date'] else '<span>%s</span>' % esc(p.get('author', self.site.get('author', 'Harsh')))
+        author_credit = '<span>By Shristi</span>' if p.get('author') == 'Shristi' and p['date'] else ''
         classes = (' has-thumbnail' if image else '') + (' is-poem' if verse_lines(p) else '')
-        return ('<article id="post-%s" class="entry-row post%s"><div class="when"><time datetime="%s">%s</time><span>%s</span></div>'
+        return ('<article id="post-%s" class="entry-row post%s"><div class="when">%s</div>'
                 '<div class="body">%s<h2 lang="%s"><a href="%s">%s</a></h2>%s<div class="excerpt%s" lang="%s"><p>%s</p></div>'
                 '<div class="meta"><span>%s</span>%s</div></div><span class="row-arrow" aria-hidden="true">↗</span></article>\n') % (
-            esc(p['id']), classes, p['date'].strftime('%Y-%m-%d'), p['date'].strftime('%d %b').lstrip('0').upper(), p['date'].year,
+            esc(p['id']), classes, when,
             self.first_cat(p), p['lang'], self.u(p['path']), esc(html.unescape(p['title'])), picture,
-            ' verse' if verse_lines(p) else '', p['lang'], preview_of(p), self.reading(p), comments)
+            ' verse' if verse_lines(p) else '', p['lang'], preview_of(p), self.reading(p), author_credit + comments)
 
     def pagination(self, base_path, cur, total):
         if total < 2:
@@ -971,33 +1007,42 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         image, image_alt = self.post_image(p)
         social = self.social_card(image)
         series_intro, series_next = self.series_navigation(p)
-        older = self.posts[i + 1] if i + 1 < len(self.posts) else None
-        newer = self.posts[i - 1] if i > 0 else None
+        neighbours = [x for x in self.posts if x.get('author') == p.get('author')] if p.get('undated') else [x for x in self.posts if x['date'] is not None]
+        position = next(n for n, x in enumerate(neighbours) if x['id'] == p['id'])
+        older = neighbours[position + 1] if position + 1 < len(neighbours) else None
+        newer = neighbours[position - 1] if position > 0 else None
         nav = ''
-        for other, label in [(older, '← An earlier page'), (newer, 'A newer page →')]:
+        pairs = [(newer, '← Previous'), (older, 'Next →')] if p.get('undated') else [(older, '← An earlier page'), (newer, 'A newer page →')]
+        for other, label in pairs:
             nav += '<a href="%s"><span class="label">%s</span><h2 lang="%s">%s</h2></a>' % (
                 self.u(other['path']), label, other['lang'], esc(html.unescape(other['title']))) if other else '<span></span>'
         cats = ''.join('<a href="%s">%s</a>' % (self.u('/category/%s/' % c), self.category_label(c)) for c in p['cats'])
-        body = '''<main class="wrap reader"><div class="reader-tools"><a class="back" href="%(home)s">← <span class="back-long">Back to the notebook</span><span class="back-short">Home</span></a><div class="reader-actions">%(share)s</div></div>
-<article id="post-%(id)s" class="single-entry post">%(cat)s<h1 class="entry-title" lang="%(lang)s">%(title)s</h1><div class="byline"><span class="author-initial" aria-hidden="true">H</span><div><span>%(author)s</span><time datetime="%(iso)s">%(date)s</time></div><span class="reading-time">%(reading)s</span></div>%(series_intro)s<div class="entry-content" lang="%(lang)s">%(content)s</div><div class="article-ending"><span aria-hidden="true">✳</span><nav class="post-threads" aria-label="This post’s threads">%(cats)s</nav></div></article>%(series_next)s%(related)s
-<section class="author-note"><span class="author-initial" aria-hidden="true">H</span><div><h2>Written by %(author)s</h2><p>I’ve been keeping these pages since 2008. Some posts are trips, some are poems, most are just life.</p><a class="text-link" href="%(about)s">A little about me →</a></div></section>
+        if not cats and p.get('author') == 'Shristi':
+            section = self.shristi_section(p)
+            cats = '<a href="%s">%s</a>' % (self.u('/shristi/' + section.lower() + '/'), section)
+        author = p.get('author') or self.site.get('author', 'Harsh')
+        date_html = '<time datetime="%s">%s</time>' % (p['date'].isoformat(), fmt_date(p['date'], 'long')) if p['date'] else ''
+        author_note = '<section class="author-note"><span class="author-initial" aria-hidden="true">S</span><div><h2>Written by Shristi</h2><a class="text-link" href="%s">By Shristi →</a></div></section>' % self.u('/shristi/') if author == 'Shristi' else '<section class="author-note"><span class="author-initial" aria-hidden="true">H</span><div><h2>Written by %s</h2><p>I’ve been keeping these pages since 2008. Some posts are trips, some are poems, most are just life.</p><a class="text-link" href="%s">A little about me →</a></div></section>' % (esc(author), self.u('/about/'))
+        body = '''<main class="wrap reader"><div class="reader-tools"><a class="back" href="%(home)s">← <span class="back-long">%(back_label)s</span><span class="back-short">%(back_short)s</span></a><div class="reader-actions">%(share)s</div></div>
+<article id="post-%(id)s" class="single-entry post">%(cat)s<h1 class="entry-title" lang="%(lang)s">%(title)s</h1><div class="byline"><span class="author-initial" aria-hidden="true">%(initial)s</span><div><span>%(author_credit)s</span>%(date_html)s</div><span class="reading-time">%(reading)s</span></div>%(series_intro)s<div class="entry-content" lang="%(lang)s">%(content)s</div><div class="article-ending"><span aria-hidden="true">✳</span><nav class="post-threads" aria-label="This post’s threads">%(cats)s</nav></div></article>%(series_next)s%(related)s
+%(author_note)s
 %(signup)s%(comments)s%(more_posts)s</main>''' % {
-            'home': self.u('/'), 'id': esc(p['id']), 'cat': self.first_cat(p), 'lang': p['lang'],
-            'title': esc(html.unescape(p['title'])), 'author': esc(self.site.get('author', 'Harsh')),
-            'iso': p['date'].isoformat(), 'date': fmt_date(p['date'], 'long'), 'reading': self.reading(p),
+            'home': self.u('/shristi/') if p.get('undated') else self.u('/'), 'back_label': 'By Shristi' if p.get('undated') else 'Back to the notebook', 'back_short': 'By Shristi' if p.get('undated') else 'Home', 'id': esc(p['id']), 'cat': self.first_cat(p), 'lang': p['lang'],
+            'title': esc(html.unescape(p['title'])), 'author': esc(author), 'initial': esc(author[0]), 'author_credit': '<a href="%s">Shristi</a>' % self.u('/shristi/') if author == 'Shristi' else esc(author), 'author_note': author_note,
+            'date_html': date_html, 'reading': self.reading(p),
             'content': render_body(p['raw'], self.site, self.base), 'cats': cats, 'about': self.u('/about/'),
             'signup': self.subscription_form(), 'comments': self.comments_html(p) + self.live_comments_html(p), 'series_intro': series_intro, 'series_next': series_next, 'related': self.related_posts_html(p),
             'more_posts': '' if series_next else '<section class="next-pages"><h2 class="label">STAY A LITTLE LONGER</h2><nav class="post-nav" aria-label="More posts">%s</nav></section>' % nav, 'share': self.share_controls(p, image)}
         desc = html.unescape(p.setdefault('excerpt_html', excerpt_of(p)))[:300]
         title = '%s – %s' % (html.unescape(p['title']), self.site['title'])
         self.write(p['path'], self.page(p['path'], title, body,
-                   body_class='single single-post', description=desc, singular=True, og_type='article', social_image=social, social_alt=image_alt))
+                   body_class='single single-post', description=desc, singular=True, og_type='article', social_image=social, social_alt=image_alt, author=author))
         share_path = self.share_paths.get(p['id'])
         if share_path:
             # A full static article gives link-preview crawlers the same image and text
             # without relying on JavaScript or a redirect. The historical URL stays canonical.
             self.write(share_path, self.page(p['path'], title, body, noindex=True,
-                       body_class='single single-post', description=desc, singular=True, og_type='article', social_image=social, social_alt=image_alt))
+                       body_class='single single-post', description=desc, singular=True, og_type='article', social_image=social, social_alt=image_alt, author=author))
 
     # ---- everything
 
@@ -1017,9 +1062,10 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
             shutil.copytree(static, self.out, dirs_exist_ok=True)
 
         posts = self.posts
+        dated_posts = [p for p in posts if p['date'] is not None]
         self.write('/comments-posts.json', json.dumps({'posts': [p['id'] for p in posts], 'details': {p['id']: {'title': html.unescape(p['title']), 'path': p['path']} for p in posts}}, ensure_ascii=False, separators=(',', ':')))
         self.pages_written -= 1
-        self.write('/subscriptions-posts.json', json.dumps({'posts': [{'id': p['id'], 'title': html.unescape(p['title']), 'path': p['path'], 'excerpt': html.unescape(opening_excerpt(p)), 'published_at': p['date'].replace(tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))).isoformat()} for p in posts[:100]]}, ensure_ascii=False, separators=(',', ':')))
+        self.write('/subscriptions-posts.json', json.dumps({'posts': [{'id': p['id'], 'title': html.unescape(p['title']), 'path': p['path'], 'author': p.get('author', s['author']), 'excerpt': html.unescape(opening_excerpt(p)), 'published_at': p['date'].replace(tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))).isoformat()} for p in dated_posts[:100]]}, ensure_ascii=False, separators=(',', ':')))
         self.pages_written -= 1
         for i in range(len(posts)):
             self.single(i)
@@ -1027,9 +1073,10 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         # Compact notebook home; the brand is the home link.
         intro = '<section class="intro intro-compact"><div class="intro-copy"><p>%s</p></div></section>' % esc(s['description'])
         home_title = '%s – %s' % (s['title'], s['description'])
-        self.listing('/', posts, home_title, intro=intro, body_class='home blog')
+        self.listing('/', dated_posts, home_title, intro=intro, body_class='home blog')
         self.start_here()
         self.series_pages()
+        self.shristi_pages()
         self.subscription_page()
         for lang, label in (('hi', 'हिंदी'), ('en', 'English')):
             self.listing('/lang/%s/' % lang, [p for p in posts if p['lang'] == lang], '%s – %s' % (label, s['title']),
@@ -1039,13 +1086,13 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         first_thread = next(c['slug'] for c in self.cats if self.cat_counts().get(c['slug']))
         self.listing('/threads/', [p for p in posts if first_thread in p['cats']], 'Threads – ' + s['title'],
                      intro=threads_intro, current_cat=first_thread)
-        latest_year = posts[0]['date'].year
-        years_intro = self.archive_intro('%s · %s posts' % (s['title'], len(posts)), 'The years, kept here.',
+        latest_year = dated_posts[0]['date'].year
+        years_intro = self.archive_intro('%s · %s posts' % (s['title'], len(dated_posts)), 'The years, kept here.',
                                         'Different places. Different versions of me. The same little corner of the internet.')
-        self.listing('/years/', [p for p in posts if p['date'].year == latest_year], 'The years – ' + s['title'],
+        self.listing('/years/', [p for p in dated_posts if p['date'].year == latest_year], 'The years – ' + s['title'],
                      intro=years_intro, noindex=True)
-        about = '<main class="wrap about-page">%s<div class="about-copy"><p>%s</p><p>The name Time Turner comes from Harry Potter, a favourite of mine. This blog previously lived at magicalharsh.com.</p></div><a class="text-link" href="%s">Meet me through the years →</a></main>' % (
-            self.archive_intro('The person behind the pages', "Hi, I’m Harsh."), esc(s['about']), self.u('/years/'))
+        about = '<main class="wrap about-page">%s<div class="about-copy"><p>%s</p><p>The name Time Turner comes from Harry Potter, a favourite of mine. This blog previously lived at magicalharsh.com.</p></div><a class="text-link" href="%s">Meet me through the years →</a><a class="text-link" href="%s">By Shristi →</a></main>' % (
+            self.archive_intro('The person behind the pages', "Hi, I’m Harsh."), esc(s['about']), self.u('/years/'), self.u('/shristi/'))
         self.write('/about/', self.page('/about/', 'About Harsh – ' + s['title'], about, body_class='about'))
         # categories, tags, dates
         for c in self.cats:
@@ -1062,6 +1109,8 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
             for t in p['tags']:
                 by_tag.setdefault(t, []).append(p)
             d = p['date']
+            if d is None:
+                continue
             for key, name in (('/%04d/' % d.year, str(d.year)),
                               ('/%04d/%02d/' % (d.year, d.month), d.strftime('%B %Y')),
                               ('/%04d/%02d/%02d/' % (d.year, d.month, d.day), fmt_date(d, 'long'))):
@@ -1078,7 +1127,7 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         # search, random, 404
         index = [{'i': p['id'], 't': html.unescape(p['title']), 'u': p['path'], 'x': html.unescape(p['excerpt_html']),
                   'v': verse_lines(p), 'im': self.thumbnail(p),
-                  'd': fmt_date(p['date'], 'd'), 'm': fmt_date(p['date'], 'my'), 'l': p['lang'],
+                  'd': fmt_date(p['date'], 'd') if p['date'] else '', 'm': fmt_date(p['date'], 'my') if p['date'] else '', 'l': p['lang'], 'a': p.get('author', s['author']), 'b': ' '.join(strip_tags(strip_shortcodes(p['raw'])).split()),
                   'c': self.cat_name.get(p['cats'][0], '') if p['cats'] else '', 'cs': p['cats'][0] if p['cats'] else '',
                   'r': self.reading(p), 'n': len(p['comments']),
                   'ce': next((c.get('name_en', c['name']) for c in self.cats if p['cats'] and c['slug'] == p['cats'][0]), ''),
@@ -1103,17 +1152,17 @@ document.addEventListener('error',function(e){var i=e.target;if(i&&i.tagName==='
         self.write('/404.html', self.page('/404.html', 'Page not found – ' + s['title'], body, body_class='error404', noindex=True))
 
         # feed, sitemap, robots
-        items = ''.join('<item><title>%s</title><link>%s</link><guid isPermaLink="true">%s</guid><pubDate>%s</pubDate>'
+        items = ''.join('<item><title>%s</title><link>%s</link><guid isPermaLink="true">%s</guid><dc:creator>%s</dc:creator><pubDate>%s</pubDate>'
                         '<description>%s</description><content:encoded><![CDATA[%s]]></content:encoded></item>\n' % (
             esc(p['title']), esc(self.canonical(p['path'])), esc(self.canonical(p['path'])),
-            p['date'].strftime('%a, %d %b %Y %H:%M:%S +0000'), p['excerpt_html'],
-            render_body(p['raw'], s, s['site_url']).replace(']]>', ']]&gt;')) for p in posts[:10])
-        self.write('/feed.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+            esc(p.get('author', s['author'])), p['date'].strftime('%a, %d %b %Y %H:%M:%S +0000'), p['excerpt_html'],
+            render_body(p['raw'], s, s['site_url']).replace(']]>', ']]&gt;')) for p in dated_posts[:10])
+        self.write('/feed.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
                    '<channel><title>%s</title><link>%s/</link><description>%s</description><language>%s</language>\n%s</channel></rss>\n' % (
                        esc(s['title']), s['site_url'], esc(s.get('description', '')), esc(s.get('language', 'en-US')), items))
-        urls = ['<url><loc>%s%s</loc></url>' % (s['site_url'], path) for path in ['/', '/favourites/', '/threads/', '/about/']]
+        urls = ['<url><loc>%s%s</loc></url>' % (s['site_url'], path) for path in ['/', '/favourites/', '/threads/', '/about/', '/shristi/'] + ['/shristi/' + x.lower() + '/' for x in self.SHRISTI_SECTIONS]]
         urls += ['<url><loc>%s</loc></url>' % esc(self.canonical(item['path'])) for item in self.series]
-        urls += ['<url><loc>%s</loc><lastmod>%s</lastmod></url>' % (esc(self.canonical(p['path'])), p['date'].strftime('%Y-%m-%d')) for p in posts]
+        urls += ['<url><loc>%s</loc>%s</url>' % (esc(self.canonical(p['path'])), '<lastmod>%s</lastmod>' % p['date'].strftime('%Y-%m-%d') if p['date'] else '') for p in posts]
         urls += ['<url><loc>%s</loc></url>' % self.canonical('/category/%s/' % c['slug']) for c in self.cats if any(c['slug'] in p['cats'] for p in posts)]
         self.write('/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s\n</urlset>\n' % '\n'.join(urls))
         self.write('/robots.txt', 'User-agent: *\nDisallow: /\n' if self.preview else 'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n' % s['site_url'])

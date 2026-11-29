@@ -12,7 +12,8 @@ media:
 content:
 - name: posts
   label: Posts
-  description: Save publishes your changes to the blog. Keep unfinished writing outside this editor.
+  description: Save publishes your changes to the blog. Keep unfinished writing outside
+    this editor.
   type: collection
   path: content/posts
   subfolders: true
@@ -28,6 +29,7 @@ content:
     fields:
     - title
     - date
+    - author
     - categories
     primary: title
     sort:
@@ -44,17 +46,44 @@ content:
     label: Title
     type: string
     required: true
+  - name: author
+    label: Author
+    type: select
+    default: Harsh
+    options:
+      values:
+      - name: Harsh
+        label: Harsh
+      - name: Shristi
+        label: Shristi
+  - name: undated
+    label: Undated past writing
+    type: boolean
+    default: false
+  - name: shristi_section
+    label: Shristi section
+    type: select
+    options:
+      values:
+      - name: Snippets
+        label: Snippets
+      - name: Poems
+        label: Poems
+      - name: Tribute
+        label: Tribute
+      - name: Travel
+        label: Travel
   - name: date
     label: Post date
     type: date
-    required: true
+    required: false
     options:
       time: true
       format: yyyy-MM-dd HH:mm:ss
   - name: categories
     label: Threads
     type: select
-    required: true
+    required: false
     default:
     - life-and-philosophy
     options:
@@ -110,7 +139,8 @@ content:
   - name: excerpt
     label: Short preview
     type: text
-    description: Optional teaser for previews and shared links. Leave blank on poems to show the first four lines.
+    description: Optional teaser for previews and shared links. Leave blank on poems
+      to show the first four lines.
   - name: image
     label: Share cover
     type: image
@@ -125,11 +155,13 @@ content:
   - name: share_image
     label: Link preview override
     type: image
-    description: Optional image used only in sharing, such as a title card. It is not added to the article.
+    description: Optional image used only in sharing, such as a title card. It is
+      not added to the article.
   - name: share_slug
     label: Short share link
     type: string
-    description: Optional stable short name using lowercase Roman letters, numbers and hyphens, for example pret-aatmaaye. Leave blank to retain the existing link.
+    description: Optional stable short name using lowercase Roman letters, numbers
+      and hyphens, for example pret-aatmaaye. Leave blank to retain the existing link.
   - name: image_alt
     label: Cover description
     type: string

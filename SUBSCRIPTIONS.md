@@ -50,3 +50,5 @@ Sender domain verified in Resend. Free transactional plan confirmed at 100/day a
 ## Owner alerts for new subscribers
 
 The first transition to confirmed queues one owner-only alert with the reader's email and a link to the private subscriber list. Pending signups never notify the owner; repeated confirmation clicks and later re-subscriptions do not duplicate the first-subscriber alert. No owner approval is required. The alert uses the existing protected COMMENTS_NOTIFY_TO recipient and the reader-email sender, with the same retry worker and free-plan allowance. Reader unsubscribe tokens are never included in an owner alert. Reader unsubscription cancels their pending reader emails, while retaining the operational owner notification. The migration does not backfill existing subscribers.
+
+Undated imported Shristi archive pieces are excluded from the newsletter manifest. Future dated posts by Shristi participate normally and include her author credit in the email.

@@ -129,3 +129,7 @@ Updated 18 November 2026. Prioritise changes that help new and returning readers
 - Backups remain manual, on the user's next prompt.
 
 - Favourites, the homepage favourite and email previews use original opening words with “…”. Removed the generated summaries; do not add new editorial teasers.
+
+## Completed 29 November 2026: By Shristi
+
+Published all 77 original pieces in her own sections, with no editorial changes or invented dates. Added author-aware pages/editor, combined full-text search, original inline images, date-free archive URLs and normal handling for future dated Shristi posts.

@@ -38,8 +38,9 @@ export function mailPayload(row,from,owner){
   if(typeof row.path!=='string'||!row.path.startsWith('/')||row.path.startsWith('//'))throw Error('invalid_path');
   url=SITE+row.path;label='Read the post';text=heading+'\n\n'+copy+'\n\nRead: '+url+'\n';
  }
+ if(row.kind==='post'&&row.author==='Shristi')text='By Shristi\n\n'+text;
  text+='\nUnsubscribe: '+unsubscribe+'\n\nTime Turner · Stories from my life\n';
- return {from,to:[row.email],subject,text,html:'<div style="max-width:580px;margin:32px auto;padding:24px;font-family:Georgia,serif;color:#29302b;line-height:1.7"><p style="font:14px Arial,sans-serif;color:#216e69">TIME TURNER</p><h1 style="font-size:26px;font-weight:400">'+safe(heading)+'</h1><p style="font-size:17px;line-height:1.7">'+safe(copy)+'</p><p><a href="'+safe(url)+'" style="color:#216e69">'+label+' →</a></p>'+(row.kind==='confirmation'?'<p style="font:13px Arial,sans-serif">If you didn’t ask for this, ignore this email. You will not be subscribed.</p>':'')+'<hr style="border:0;border-top:1px solid #d7cec0;margin-top:32px"><p style="font:12px Arial,sans-serif">Time Turner · Stories from my life<br><a href="'+safe(unsubscribe)+'" style="color:#59655e">Unsubscribe</a></p></div>'};
+ return {from,to:[row.email],subject,text,html:'<div style="max-width:580px;margin:32px auto;padding:24px;font-family:Georgia,serif;color:#29302b;line-height:1.7"><p style="font:14px Arial,sans-serif;color:#216e69">TIME TURNER</p><h1 style="font-size:26px;font-weight:400">'+safe(heading)+'</h1>'+(row.kind==='post'&&row.author==='Shristi'?'<p style="font:14px Arial,sans-serif">By Shristi</p>':'')+'<p style="font-size:17px;line-height:1.7">'+safe(copy)+'</p><p><a href="'+safe(url)+'" style="color:#216e69">'+label+' →</a></p>'+(row.kind==='confirmation'?'<p style="font:13px Arial,sans-serif">If you didn’t ask for this, ignore this email. You will not be subscribed.</p>':'')+'<hr style="border:0;border-top:1px solid #d7cec0;margin-top:32px"><p style="font:12px Arial,sans-serif">Time Turner · Stories from my life<br><a href="'+safe(unsubscribe)+'" style="color:#59655e">Unsubscribe</a></p></div>'};
 }
 export function createHandler(env,fetcher=fetch){
  const db=env.SUPABASE_URL||'',secret=key(env.SUPABASE_SECRET_KEYS)||env.SUPABASE_SERVICE_ROLE_KEY||'';
@@ -51,7 +52,7 @@ export function createHandler(env,fetcher=fetch){
   row=(await rpc('claim_blog_subscription_mail'))?.[0];if(!row)return false;
   if(row.kind==='post'&&!liveIds.has(row.post_id)){await rpc('finish_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_error:'post_unavailable',p_skip:true});return true;}
   let payload=row.payload;
-  if(!payload||payload.confirmation_token){payload=await rpc('prepare_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_payload:mailPayload({...row,excerpt:row.excerpt||details.get(row.post_id)?.excerpt||''},env.SUBSCRIPTIONS_FROM,env.COMMENTS_NOTIFY_TO)});}
+  if(!payload||payload.confirmation_token){payload=await rpc('prepare_blog_subscription_mail',{p_id:row.id,p_lease:row.lease_token,p_payload:mailPayload({...row,author:details.get(row.post_id)?.author||'Harsh',excerpt:row.excerpt||details.get(row.post_id)?.excerpt||''},env.SUBSCRIPTIONS_FROM,env.COMMENTS_NOTIFY_TO)});}
   if(!payload)return true;
   const r=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'subscription-mail/'+row.id},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('provider_http_'+r.status);if(typeof(await r.json()).id!=='string')throw Error('provider_unconfirmed');

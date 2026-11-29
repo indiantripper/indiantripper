@@ -36,3 +36,8 @@ test('confirmed subscriber alerts go only to the configured owner, without reade
  assert.equal(JSON.stringify(sent).includes(row.unsubscribe_token),false);
  assert.equal(sent.html,undefined);
 });
+
+test('future Shristi post emails carry her author credit',()=>{
+ const payload=mailPayload({...row,author:'Shristi'},env.SUBSCRIPTIONS_FROM);
+ assert.match(payload.text,/By Shristi/);assert.match(payload.html,/By Shristi/);
+});

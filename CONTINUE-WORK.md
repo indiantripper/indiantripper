@@ -92,3 +92,13 @@ Reader email setup and subscriber tracking are documented in `SUBSCRIPTIONS.md`.
 Use the author's own opening words with an ellipsis for Favourites, the rotating homepage favourite and reader emails. Do not add AI-written post summaries or notes. `opening_excerpt()` extracts directly from article content and skips figures/captions; Favourites stores only the chosen IDs. Preserve article bodies.
 
 Favourites show at most two visual lines and only number/year metadata (no Hindi/English label). First confirmed subscriptions also queue an owner email alert; no subscriber approval is needed. See SUBSCRIPTIONS.md.
+
+## By Shristi: original past writing
+
+All 77 pieces from the user-provided Musings PDF are published under `/shristi/`, preserving the author's original four sections and order: Snippets (34), Poems (21), Tribute (17), Travel (5). Source files are in `content/posts/shristi/`. `content/shristi-archive.json` records permanent IDs, paths, original page ranges and exact-text hashes. Original inline artwork is in `static/images/shristi/musings/`. The private PDF itself is not uploaded.
+
+The user explicitly requires **no editing** of these pieces. Preserve their original titles, wording, punctuation and verse breaks, including apparent errors. Whitespace reflow for prose and original inline artwork extraction are presentation only; independent extraction checks matched all 77 texts. Do not add generated summaries, biographies or illustrations.
+
+Imported past writing has `author: Shristi`, `undated: true`, no date, and date-free addresses. Never invent dates, include these pieces in chronological years/RSS/new-post email, or announce them as 77 new posts. Her section metadata is `shristi_section`; the four original groups belong within her page, separate from the main thread taxonomy. About and the footer link to By Shristi; no extra main-menu item.
+
+Public search covers full article text and authors across both writers, including the undated archive. Future dated posts use the ordinary editor and main homepage/threads/year/RSS/email flow; select **Author → Shristi** and normal date/category. An optional Shristi section groups them on her page. Archive bylines and author notes must credit her, never reuse Harsh's biography. Inline PDF emoji images must not become cover/share thumbnails.
